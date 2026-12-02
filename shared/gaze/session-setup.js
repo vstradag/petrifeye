@@ -85,7 +85,8 @@
               box-shadow:0 24px 80px rgba(0,0,0,.6); }
   .psu-eyebrow { font-size:9.5px; letter-spacing:.36em; text-transform:uppercase; color:#6a6a6a; margin:0 0 10px; }
   .psu-q { font-size:19px; font-weight:300; letter-spacing:.04em; line-height:1.4; margin:0 0 22px; }
-  .psu-opts { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  .psu-card.psu-wide { width:min(900px, 100%); }
+  .psu-opts { display:grid; grid-template-columns:repeat(var(--psu-cols, 2), 1fr); gap:14px; }
   @media (max-width:560px) { .psu-opts { grid-template-columns:1fr; } }
   .psu-opt { text-align:left; font:inherit; color:inherit; background:#07080c; border:1px solid #2a2c33;
              padding:16px 16px 14px; cursor:pointer; display:flex; flex-direction:column; gap:8px;
@@ -94,7 +95,8 @@
   .psu-opt:focus-visible { outline:2px solid var(--gaze-red, #ff3b3b); outline-offset:2px; }
   .psu-name { display:flex; align-items:center; gap:10px; font-size:13px; letter-spacing:.16em; text-transform:uppercase; }
   .psu-key { margin-left:auto; font-size:10px; color:#6a6a6a; border:1px solid #2a2c33; padding:1px 6px; letter-spacing:0; }
-  .psu-desc { font-size:11.5px; line-height:1.65; color:#8d8b88; }
+  .psu-desc { font-family:-apple-system, system-ui, "Helvetica Neue", Arial, sans-serif; font-size:11px;
+              line-height:1.5; letter-spacing:.01em; color:#8d8b88; }
   .psu-note { font-size:11.5px; line-height:1.75; color:#9a9895; margin:20px 0 0; padding-top:16px; border-top:1px solid #1c1e24; }
   .psu-note b { color:#c98f8f; font-weight:600; }
   .psu-foot { font-size:10px; color:#55545a; margin:14px 0 0; letter-spacing:.06em; }
@@ -110,6 +112,10 @@
                                               border-radius:50%; border:2px solid; box-sizing:border-box; }
   .psu-ico-two::before { left:0; border-color:#ff5f5f; }
   .psu-ico-two::after { right:0; border-color:#4ecdc4; }
+  .psu-ico-hold { width:16px; height:16px; flex:none; position:relative; border-radius:50%;
+                  border:2px dotted #4ecdc4; box-sizing:border-box; }
+  .psu-ico-hold::after { content:""; position:absolute; left:50%; top:50%; width:6px; height:6px;
+                         margin:-3px 0 0 -3px; border-radius:50%; border:2px solid #ff5f5f; box-sizing:border-box; }
   `;
   function injectCss() {
     if (document.getElementById("psu-css")) return;
@@ -119,8 +125,9 @@
     document.head.appendChild(st);
   }
 
-  // One question as a pop-up. options: [{ value, name, icon, desc }].
-  // Resolves with the chosen value. 1/2 (or ←/→ and return) for keyboards.
+  // One question as a pop-up. options: [{ value, name, icon, desc }], two or
+  // three side by side (more wrap). Resolves with the chosen value. 1, 2, 3 …
+  // (or ←/→ and return) for keyboards.
   function popup({ eyebrow, question, options, note, highlight }) {
     injectCss();
     return new Promise((resolve) => {
@@ -128,7 +135,8 @@
       el.className = "psu";
       el.setAttribute("role", "dialog");
       el.setAttribute("aria-modal", "true");
-      el.innerHTML = `<div class="psu-card">
+      const n = options.length;
+      el.innerHTML = `<div class="psu-card${n > 2 ? " psu-wide" : ""}" style="--psu-cols:${Math.min(n, 3)}">
         <p class="psu-eyebrow">${eyebrow}</p>
         <p class="psu-q">${question}</p>
         <div class="psu-opts">${options.map((o, i) => `
@@ -138,7 +146,7 @@
           </button>`).join("")}
         </div>
         ${note ? `<p class="psu-note">${note}</p>` : ""}
-        <p class="psu-foot">click, or press 1 / 2 · return takes the highlighted one</p>
+        <p class="psu-foot">click, or press ${options.map((_, i) => i + 1).join(" / ")} · return takes the highlighted one</p>
       </div>`;
       const buttons = [...el.querySelectorAll(".psu-opt")];
       let hi = Math.max(0, options.findIndex((o) => o.value === highlight));
@@ -154,9 +162,10 @@
       // (r, s, m …) must not act on a page the visitor cannot see yet.
       function onKey(e) {
         e.stopImmediatePropagation();
-        if (e.key === "1" || e.key === "2") { e.preventDefault(); done(Number(e.key) - 1); }
-        else if (e.key === "ArrowLeft" || e.key === "ArrowUp") { e.preventDefault(); hi = 0; mark(); }
-        else if (e.key === "ArrowRight" || e.key === "ArrowDown") { e.preventDefault(); hi = 1; mark(); }
+        const k = Number(e.key);
+        if (Number.isInteger(k) && k >= 1 && k <= n) { e.preventDefault(); done(k - 1); }
+        else if (e.key === "ArrowLeft" || e.key === "ArrowUp") { e.preventDefault(); hi = Math.max(0, hi - 1); mark(); }
+        else if (e.key === "ArrowRight" || e.key === "ArrowDown") { e.preventDefault(); hi = Math.min(n - 1, hi + 1); mark(); }
         else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); done(hi); }
       }
       window.addEventListener("keydown", onKey, true);

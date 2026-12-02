@@ -27,7 +27,7 @@
   const S = {
     connected: false, started: false,
     players: [], scores: {}, fixations: [], eyes: 9,
-    mode: "compete", together: 0,   // cooperative: one shared score
+    mode: "compete", together: 0,   // "coop" or "hold" (cooperative): one shared score
     view: { w: 1920, h: 1080 },
     settings: { spreadPct: 3.5, minDurationMs: 100 },
     roundStart: performance.now(),
@@ -182,7 +182,7 @@
 
   // ------------------------------------------------------------ Q2 score
   function renderScore() {
-    const coop = S.mode === "coop";
+    const coop = S.mode === "coop" || S.mode === "hold";
     const vals = S.players.map((p) => S.scores[p.id] || 0);
     const best = Math.max(0, ...vals);
     // Cooperative: each eye credits both players, so summing them would
@@ -235,7 +235,7 @@
     }), { n: 0, petDur: 0, allDur: 0, path: 0, score: 0, rival: 0, stones: 0 });
     // Cooperative: every eye was petrified by both, so the eyes petrified are
     // the shared count, and there is no rival to have finished one.
-    const coop = S.mode === "coop";
+    const coop = S.mode === "coop" || S.mode === "hold";
     if (coop) tot.score = S.together;
 
     const cell = (v, unit) => `<span class="big">${v}</span>${unit ? `<span class="unit">${unit}</span>` : ""}`;
@@ -254,7 +254,7 @@
         ${coop ? "" : row("on eyes the rival petrified", (r) => fmt(r.rival), "", "secondary")}
       </table>
       <div class="foot">
-        Petrifying: looks at an eye during the life in which it turned to stone, ${coop ? "by either player — both had to look together" : "whoever finished it"}.
+        Petrifying: looks at an eye during the life in which it turned to stone, ${S.mode === "hold" ? "by either player — P2 held it while P1 stared" : coop ? "by either player — both had to look together" : "whoever finished it"}.
         Scanpath: eye movement landing on those looks, in game-screen px (${S.view.w}×${S.view.h}).
         Eyes drift, so one stare can count as two fixations — time is steadier than count.
       </div>`;

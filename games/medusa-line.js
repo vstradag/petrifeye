@@ -175,7 +175,8 @@
   }
 
   // Cooperative MEDUSA's mark, in line: a ring with one slot per player
-  // needed, the finder's in their colour and the missing ones dashed; while
+  // needed, the finder's in their colour and the missing ones dashed (in hold
+  // & strike, a held eye nobody strikes yet is one ring in the holder's); while
   // it waits, a slow pulse in the finder's colour and who it waits for.
   // The players' colours stay here, as on the scoreboard: they are how the
   // two players tell whose eye it is.

@@ -261,7 +261,7 @@
       started: typeof started !== "undefined" && started,
       players: PLAYERS.map(({ id, label, color }) => ({ id, label, color })),
       scores: { ...scores },
-      mode: isCoop() ? "coop" : "compete",
+      mode: typeof gameMode !== "undefined" ? gameMode : isCoop() ? "coop" : "compete",
       together: together(),
       fixations: A.fixations,
       eyes: blobs.length,

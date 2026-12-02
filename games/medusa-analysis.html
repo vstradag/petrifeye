@@ -24,6 +24,8 @@
   .mp-dot { width:10px; height:10px; border-radius:50%; flex:0 0 auto; }
   .mp-name { font-size:12px; letter-spacing:.12em; }
   .mp-state { font-size:10px; color:#6f6d6a; }
+  .mp-role { font-size:10px; letter-spacing:.06em; color:#8d8b88; margin-left:7px; }
+  body:not(.mode-hold) .hold-row { display:none; }
   .mp-state.live { color:#5fd39a; }
   .mp-state.warn { color:#d8a657; }
   .mp-state.err  { color:#c26060; }
@@ -212,6 +214,10 @@
     <div class="tuning-row"><span>gaze assist</span><span id="tv-assist">170px</span></div>
     <input type="range" id="slider-assist" min="0" max="320" value="170" step="5" />
   </label>
+  <label class="hold-row" title="Hold &amp; strike: how far from the holder's gaze an eye is held still (and so can be petrified).">
+    <div class="tuning-row"><span>hold radius</span><span id="tv-hold">150px</span></div>
+    <input type="range" id="slider-hold" min="40" max="400" value="150" step="10" />
+  </label>
   <label class="tuning-checkbox" title="Learns the wearer's own gaze offset from the eyes they look at, and corrects for it continuously. Off means raw tracker output.">
     <input type="checkbox" id="toggle-autocal" checked />
     <span>auto-calibration (c)</span>
@@ -302,14 +308,25 @@ const SIM_POINTER_IDS = ["mouse", "sim2"];
 
 // ----------------------------------------------------------- game mode
 // Competitive is MEDUSA as it always was: one player's stare petrifies an eye
-// and that player scores. Cooperative needs both players on the same eye at
-// once; one alone only marks it, so the other knows where to look. Chosen on
-// the first start-up pop-up, and read by sketch.js through PetrifEyeRules.
-let coop = false;
+// and that player scores. The two cooperative modes share one score:
+//   coop ("look together"): both players on the same eye at once; one alone
+//     only marks it, so the other knows where to look.
+//   hold ("hold & strike", after the medusa room of Bernat's Gazeboard,
+//     25 Nov 2026): P2's gaze holds the eyes near it still, and P1 petrifies
+//     a held eye with the usual stare.
+// Chosen on the first start-up pop-up, and read by sketch.js through
+// PetrifEyeRules.
+let gameMode = "compete";
+let coop = false;    // either cooperative mode: one shared score
 let teamScore = 0;   // cooperative: eyes petrified together this round
+
+// Hold & strike's holder; every other player strikes.
+const HOLDER = PLAYERS[1];
 
 window.PetrifEyeRules = {
   lookersNeeded: 1,
+  holdStrike: false,
+  roleOf: (pid) => (byPointer[pid] && byPointer[pid].id === HOLDER.id ? "hold" : "strike"),
   playerOf: (pid) => byPointer[pid] || null,
   players: PLAYERS,
 };
@@ -320,13 +337,16 @@ const MODE_QUESTION = {
   question: "How do the eyes turn to stone?",
   options: [
     { value: "compete", name: "Competitive", icon: "one",
-      desc: "One player's stare is enough. Whoever petrifies an eye scores it — MEDUSA as it has always been." },
-    { value: "coop", name: "Cooperative", icon: "two",
-      desc: "Only when both players look at the same eye at once. The first to find one marks it in their colour, waiting for the other." },
+      desc: "Race each other. Whoever stares at an eye first turns it to stone and scores it." },
+    { value: "coop", name: "<span>Cooperative<br>look together</span>", icon: "two",
+      desc: "Stare at the same eye at the same time to turn it to stone. One shared score." },
+    { value: "hold", name: "<span>Cooperative<br>hold &amp; strike</span>", icon: "hold",
+      desc: "P2's gaze holds the eyes near it still. P1 stares at a held eye to turn it to stone. One shared score." },
   ],
-  note: "In <b>cooperative</b> MEDUSA the two stare together for the dwell time (in settings, <b>s</b>), " +
-        "and every eye petrified counts once, for both — one shared score. It needs both players: " +
-        "one alone can only mark eyes.",
+  note: "Both <b>cooperative</b> modes need both players and keep one shared score. " +
+        "<b>Look together</b>: both stare at one eye for the dwell time (settings, <b>s</b>); one alone only marks it. " +
+        "<b>Hold &amp; strike</b>, after the medusa room of Bernat's Gazeboard: only an eye P2 is holding can be " +
+        "petrified, and only by P1. The hold radius is in settings.",
 };
 
 // ----------------------------------------------------------- appearance
@@ -351,11 +371,13 @@ function setLook(look) {
 }
 
 function setMode(mode) {
-  coop = mode === "coop";
-  window.PetrifEyeRules.lookersNeeded = coop ? 2 : 1;
-  document.getElementById("mpBootSub").textContent = coop
-    ? "with second screen analysis · cooperative"
-    : "with second screen analysis";
+  gameMode = mode === "coop" || mode === "hold" ? mode : "compete";
+  coop = gameMode !== "compete";
+  window.PetrifEyeRules.lookersNeeded = gameMode === "coop" ? 2 : 1;
+  window.PetrifEyeRules.holdStrike = gameMode === "hold";
+  document.body.classList.toggle("mode-hold", gameMode === "hold");
+  document.getElementById("mpBootSub").textContent = "with second screen analysis" +
+    { compete: "", coop: " · cooperative, look together", hold: " · cooperative, hold & strike" }[gameMode];
   if (started) renderPanel(lastList);
   else renderBootState(lastList);
   if (window.MedusaAnalysis) MedusaAnalysis.broadcastSnapshot();
@@ -487,7 +509,9 @@ function renderBootState(list) {
     }
     return `<span style="color:${p.color}">${p.label}</span> · port ${p.port} — <span class="mp-state ${cls}">${txt}</span>`;
   }).join("<br>") + (coop && ready > 0 && ready < 2
-    ? `<br><span class="mp-state warn">cooperative needs both players — one alone can only mark eyes</span>`
+    ? `<br><span class="mp-state warn">${gameMode === "hold"
+        ? "hold &amp; strike needs both players — P2 holds the eyes, P1 turns them to stone"
+        : "cooperative needs both players — one alone can only mark eyes"}</span>`
     : "");
 
   btn.disabled = ready === 0;
@@ -521,7 +545,8 @@ function renderPanel(list) {
       const lead = scores[p.id] === best && best > 0 ? " mp-lead" : "";
       return `<div class="mp-row">
         <div class="mp-dot${p.id % 2 === 1 ? " sq" : ""}" style="background:${p.color};color:${p.color}"></div>
-        <div class="mp-name" style="color:${p.color}">${p.label}</div>
+        <div class="mp-name" style="color:${p.color}">${p.label}${gameMode === "hold"
+          ? `<span class="mp-role">${p.id === HOLDER.id ? "holds" : "strikes"}</span>` : ""}</div>
         <div class="mp-state ${cls}">${txt}</div>
         ${coop ? "" : `<div class="mp-score${lead}">${scores[p.id]}</div>`}
       </div>`;
@@ -738,10 +763,10 @@ document.getElementById("mpSim").onclick = () => start(true);
 renderBootCmd();
 GazeAggregator.init({ players: PLAYERS });
 
-// The start-up questions (classic or line look; competitive or cooperative;
-// AprilTags or the purple frame; collect data or not), as pop-ups over the
-// boot card. Recorded per round: the analysis screen's "new round" starts
-// the next part.
+// The start-up questions (classic or line look; competitive or one of the two
+// cooperative modes; AprilTags or the purple frame; collect data or not), as
+// pop-ups over the boot card. Recorded per round: the analysis screen's
+// "new round" starts the next part.
 DataCollection.init({
   app: "medusa",
   title: "MEDUSA (+2 players)",
@@ -749,7 +774,7 @@ DataCollection.init({
   playerOf: (pid) => byPointer[pid] || null,
   extra: () => ({
     appearance: window.PetrifEyeShow.look || "classic",
-    mode: coop ? "cooperative" : "competitive",
+    mode: { compete: "competitive", coop: "cooperative", hold: "cooperative-hold-and-strike" }[gameMode],
     scores: { ...scores },
     ...(coop ? { together: teamScore } : {}),
   }),

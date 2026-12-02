@@ -195,16 +195,31 @@ function applyLook() {
 // only while both are on it, for the same dwell time, and one player alone
 // on it only marks it — "waiting for P2" — so the other knows where to look.
 //
+// holdStrike is the other cooperative MEDUSA, after the medusa room of
+// Bernat's Gazeboard (25 Nov 2026): roles instead of a joint stare. The
+// holder's gaze holds every eye near it still (HOLD_RADIUS); the strikers
+// petrify, by the usual dwell, but only an eye that is being held. roleOf
+// (pointerId) -> "hold" | "strike" says who is who.
+//
 // playerOf(pointerId) -> { label, color } names whoever is behind a pointer,
 // for that mark. Without it the mark is drawn in white and names nobody.
 const Rules = (window.PetrifEyeRules = Object.assign(
   {
     lookersNeeded: 1,
+    holdStrike: false,
+    roleOf: null,
     playerOf: null,
     players: [],          // [{ label, color }] — who could be waited for
   },
   window.PetrifEyeRules || {}
 ));
+
+// Hold & strike: how far from the holder's gaze an eye is held, in px to the
+// eye's centre, plus HOLD_MARGIN of its radius so a big eye is caught at its
+// edge. Bernat's room uses 100px for a mouse; gaze needs more. The eye the
+// holder is locked on to (gaze assist) is always held, however far.
+let HOLD_RADIUS = 150;
+const HOLD_MARGIN = 0.4;
 const STONE_PATHS = [
   "/textures/stone_1.jpeg",
   "/textures/stone_2.jpeg",
@@ -368,8 +383,12 @@ function draw() {
     ? GazeAssist.magnetize(aimed, focus, live, (t) => attention.reach(t))
     : aimed;
 
-  if (Rules.lookersNeeded > 1) updateTogether(aimed, dt);
+  // Nothing stays held once hold & strike is off.
+  if (!Rules.holdStrike) for (const b of blobs) b.heldBy = null;
+  if (Rules.holdStrike) updateHoldStrike(assisted, dt);
+  else if (Rules.lookersNeeded > 1) updateTogether(aimed, dt);
   else for (const b of blobs) b.dwell.update(assisted, dt);
+  if (Rules.holdStrike) drawHoldAura(assisted);
   for (const b of blobs) b.display(assisted);
 
   // Whatever fur happens to droop over a socket's rim on its own — no
@@ -412,6 +431,52 @@ function updateTogether(pointers, dt) {
   }
 }
 
+// Hold & strike's trigger, in place of each blob's own dwell. Positions are
+// the assisted ones, the same the players see and the aura is drawn around,
+// so an eye is held exactly when it looks held. A stalled holder (a frozen
+// last position, for at most a second or so) keeps holding; a stalled
+// striker cannot strike, but as in look-together the progress waits for it.
+function updateHoldStrike(pointers, dt) {
+  const holders = pointers.filter((p) => roleOf(p.id) === "hold");
+  const strikers = pointers.filter((p) => roleOf(p.id) !== "hold");
+  for (const b of blobs) {
+    const by = b.petrified ? null : holders.find((h) => holds(h, b));
+    b.heldBy = by ? by.id : null;
+    const on = [], stalled = [];
+    for (const s of strikers) if (focus.get(s.id) === b.id) (s.held ? stalled : on).push(s.id);
+    b.holdStrike(on, stalled.length, dt);
+  }
+}
+
+function roleOf(pointerId) {
+  return (Rules.roleOf && Rules.roleOf(pointerId)) || "strike";
+}
+
+function holds(h, b) {
+  return focus.get(h.id) === b.id ||
+    Math.hypot(h.x - b.pos.x, h.y - b.pos.y) < HOLD_RADIUS + b.radius * HOLD_MARGIN;
+}
+
+// The holder's reach: a dotted circle in their colour around their gaze, as
+// in Bernat's room, so both players see which eyes can be struck.
+function drawHoldAura(pointers) {
+  const ctx = drawingContext;
+  for (const h of pointers) {
+    if (roleOf(h.id) !== "hold" || !Number.isFinite(h.x) || !Number.isFinite(h.y)) continue;
+    const who = Rules.playerOf && Rules.playerOf(h.id);
+    ctx.save();
+    ctx.strokeStyle = (who && who.color) || "#ffffff";
+    ctx.globalAlpha = 0.75;
+    ctx.lineWidth = 2.5;
+    ctx.lineCap = "round";
+    ctx.setLineDash([1.5, 8]);
+    ctx.beginPath();
+    ctx.arc(h.x, h.y, HOLD_RADIUS, 0, TWO_PI);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
 // Hard collision pass so blobs bounce off each other (not just the canvas
 // edges). Petrified blobs act as immovable obstacles that moving blobs
 // still bounce off of.
@@ -429,8 +494,9 @@ function resolveCollisions(blobs) {
 
       const normal = delta.div(dist);
       const overlap = minDist - dist;
-      const aMovable = !a.petrified;
-      const bMovable = !b.petrified;
+      // Stones, and eyes held in hold & strike, stay where they are.
+      const aMovable = !a.petrified && !a.heldBy;
+      const bMovable = !b.petrified && !b.heldBy;
 
       if (aMovable && bMovable) {
         a.pos.sub(p5.Vector.mult(normal, overlap / 2));
@@ -588,6 +654,8 @@ class Blob {
     // order they arrived, and how long enough of them have looked together.
     this.lookers = [];
     this.together = 0;
+    // Hold & strike: the holder's pointer id while this eye is held, else null.
+    this.heldBy = null;
 
     this.dwell = new DwellTarget({
       id: this.id,
@@ -702,6 +770,9 @@ class Blob {
       if (this.petrifiedElapsed >= UNFREEZE_SECONDS) this.unpetrify();
       return;
     }
+    // Held (hold & strike): it stays put, keeping its heading for when the
+    // holder looks away.
+    if (this.heldBy) { this.acc.mult(0); return; }
     this.vel.add(this.acc);
     this.vel.limit(this.maxSpeed);
     this.pos.add(p5.Vector.mult(this.vel, dt * 60));
@@ -756,6 +827,40 @@ class Blob {
     } else if (on.length + heldOn < needed) {
       this.together = Math.max(0, this.together - dt * DWELL_DECAY);
     }
+  }
+
+  // One frame of hold & strike for this eye. `on` are the strikers looking at
+  // it now, `stalledOn` counts stalled ones still resting on it; heldBy was
+  // set just before. It builds only while it is held and struck at once, and
+  // the holder is credited with the striker: one shared score.
+  holdStrike(on, stalledOn, dt) {
+    if (this.petrified) { this.lookers = []; this.together = 0; return; }
+    this.lookers = this.lookers.filter((id) => on.includes(id))
+      .concat(on.filter((id) => !this.lookers.includes(id)));
+    if (on.length && this.heldBy) {
+      this.together += dt;
+      if (this.together >= DWELL_SECONDS) this.petrify({ id: this.lookers[0] }, [...this.lookers, this.heldBy]);
+    } else if (!(stalledOn && this.heldBy)) {
+      this.together = Math.max(0, this.together - dt * DWELL_DECAY);
+    }
+  }
+
+  // What the cooperative mark shows, for either look: null when there is
+  // nothing to mark. Look-together: who is on the eye, out of lookersNeeded.
+  // Hold & strike: the strikers on it, then the holder once it is held, out
+  // of two; a held eye nobody strikes yet gets only the holder's ring.
+  coopMark() {
+    if (this.petrified) return null;
+    if (Rules.holdStrike) {
+      if (!this.lookers.length) return this.heldBy ? { on: [this.heldBy], needed: 1 } : null;
+      return { on: this.heldBy ? [...this.lookers, this.heldBy] : this.lookers, needed: 2 };
+    }
+    if (Rules.lookersNeeded > 1) return { on: this.lookers, needed: Rules.lookersNeeded };
+    return null;
+  }
+
+  coopProgress() {
+    return Rules.holdStrike || Rules.lookersNeeded > 1 ? this.together / DWELL_SECONDS : this.dwell.maxProgress();
   }
 
   petrify(ptr, together) {
@@ -817,13 +922,11 @@ class Blob {
       // The same state the classic shows below — the stare's progress, the
       // eye a player is locked on to, cooperative MEDUSA's mark — drawn as
       // lines instead.
-      const coop = Rules.lookersNeeded > 1;
+      const mark = this.coopMark();
       MedusaLine.drawBlob(drawingContext, this, pointers, {
-        prog: this.petrified ? 0 : coop ? this.together / DWELL_SECONDS : this.dwell.maxProgress(),
+        prog: this.petrified ? 0 : this.coopProgress(),
         locked: this.petrified ? null : pointers.find((ptr) => focus.get(ptr.id) === this.id) || null,
-        waiting: coop && !this.petrified
-          ? { on: this.lookers, needed: Rules.lookersNeeded, playerOf: Rules.playerOf, players: Rules.players }
-          : null,
+        waiting: mark ? { ...mark, playerOf: Rules.playerOf, players: Rules.players } : null,
         textures: stoneImages,
         dt: deltaTime / 1000,
         height,
@@ -917,9 +1020,9 @@ class Blob {
         circle(0, 0, this.radius * 2.7);
       }
 
-      const coop = Rules.lookersNeeded > 1;
-      if (coop) this.displayWaiting(Rules.lookersNeeded);
-      const prog = coop ? this.together / DWELL_SECONDS : this.dwell.maxProgress();
+      const mark = this.coopMark();
+      if (mark) this.displayWaiting(mark.needed, mark.on);
+      const prog = this.coopProgress();
       if (prog > 0.02) {
         noFill();
         stroke(255, 80, 80, 220);
@@ -936,8 +1039,7 @@ class Blob {
   // finder's colour — big enough to catch from the corner of the other
   // player's eye — and a label naming who it waits for. Once enough are on
   // it every slot is filled and the red dwell arc shows the stare completing.
-  displayWaiting(needed) {
-    const on = this.lookers;
+  displayWaiting(needed, on = this.lookers) {
     if (!on.length) return;
     const who = on.map((id) => (Rules.playerOf && Rules.playerOf(id)) || null);
     const finder = (who[0] && who[0].color) || "#ffffff";
@@ -1102,6 +1204,18 @@ function initTuningPanel() {
     GAZE_ASSIST_RADIUS = Number(assistSlider.value);
     assistLabel.textContent = `${GAZE_ASSIST_RADIUS}px`;
   });
+
+  // Hold & strike's reach. Optional: only the multiplayer page has it.
+  const holdSlider = document.getElementById("slider-hold");
+  const holdLabel = document.getElementById("tv-hold");
+  if (holdSlider && holdLabel) {
+    holdSlider.value = String(HOLD_RADIUS);
+    holdLabel.textContent = `${HOLD_RADIUS}px`;
+    holdSlider.addEventListener("input", () => {
+      HOLD_RADIUS = Number(holdSlider.value);
+      holdLabel.textContent = `${HOLD_RADIUS}px`;
+    });
+  }
 
   // Show what is actually in effect, rather than whatever number the markup
   // happens to carry. These sliders were only ever written by their own input
