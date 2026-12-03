@@ -23,7 +23,11 @@
 //      downloads the files instead.
 //
 //   DataCollection.init({ app, title, players, playerOf, area, areaInfo,
-//                         background, extra, measure, partLabel })
+//                         background, extra, files, measure, partLabel })
+//
+//   files: () => [{ name, type, text }] — further text files saved with each
+//   part, next to results.json (MEDUSA's adaptive-difficulty shadow log).
+//   Frozen with the part when it ends, like extra.
 //   DataCollection.calibrate({ sim })  -> Promise (after fullscreen is asked for)
 //   DataCollection.begin({ sim })
 //   DataCollection.newPart(label)
@@ -329,6 +333,7 @@
       info: areaInfo(),
       onScreen: area(),
       extra: cfg.extra ? safeExtra() : {},
+      files: cfg.files ? safeFiles() : [],
       bg: snapshotBackground(),
     };
     openPart(label);
@@ -376,6 +381,7 @@
     return [
       { name: "fixations.csv", type: "text/csv", text: rows.join("\n") + "\n" },
       { name: "results.json", type: "application/json", text: JSON.stringify(results, null, 2) },
+      ...(fz.files || (cfg.files ? safeFiles() : [])),
     ];
   }
 
@@ -386,6 +392,15 @@
 
   function safeExtra() {
     try { return cfg.extra() || {}; } catch (_) { return {}; }
+  }
+
+  // Only well-formed text files with names the bridge accepts.
+  function safeFiles() {
+    try {
+      return (cfg.files() || []).filter((f) => f && typeof f.text === "string" &&
+        /^[a-z0-9_.-]{1,60}\.(csv|json)$/.test(f.name || ""))
+        .map((f) => ({ name: f.name, type: f.type || "application/json", text: f.text }));
+    } catch (_) { return []; }
   }
 
   // Under the scanpath: what the experience says (POLITICAL VISION: the
@@ -518,9 +533,13 @@
     if (!part) return;
     flushAll();
     if (part.fixations.length === part.savedCount) return;
-    const payload = { app: cfg.app, session: stamp, image: folderOf(part),
-                      files: textFiles(part).map((f) => ({ name: f.name, data: b64(f.text) })) };
-    const body = JSON.stringify(payload);
+    const texts = textFiles(part);
+    const bodyOf = (list) => JSON.stringify({ app: cfg.app, session: stamp, image: folderOf(part),
+                                              files: list.map((f) => ({ name: f.name, data: b64(f.text) })) });
+    let body = bodyOf(texts);
+    // Extra files (files above) must never cost the fixations their last save:
+    // too big with them, try the two files that were always saved.
+    if (body.length > KEEPALIVE_MAX && texts.length > 2) body = bodyOf(texts.slice(0, 2));
     if (body.length > KEEPALIVE_MAX) return;
     try {
       fetch("/api/save-analysis", { method: "POST", keepalive: true,

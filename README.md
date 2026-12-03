@@ -394,6 +394,23 @@ on it marks it *waiting for P2*. It shares the *together* score too.
 `?mode=compete`, `?mode=coop` or `?mode=hold` answers the pop-up in the URL;
 `?sim&mode=coop` tries it with the mouse as P1 and the arrow keys as P2.
 
+**MEDUSA can watch for adaptive difficulty, in shadow mode only.** It is off by default, and switched on
+in the settings panel (*adaptive difficulty*) or with `?adapt=shadow`.
+
+- **What it estimates, per player:**
+  - whether gaze is arriving;
+  - a proxy for tracking accuracy;
+  - precision;
+  - how often stares end too early.
+- **What it does with that:** logs what an adaptive controller **would** do. It never changes dwell,
+  tolerance or anything else in play; active adaptation is not in this build.
+- **Where the log goes:** with *Collect data*, saved with each round as `adaptive-shadow.json`; otherwise
+  downloaded from the settings panel.
+- **The operator display:** toggled with `d`.
+
+Details, the log format and how to test it are in
+[`shared/adaptive/README.md`](shared/adaptive/README.md).
+
 **DUCK HUNT is played together.** It is the classic Duck Hunt (DuckHunt-JS,
 MIT — see `games/duck-hunt/README.md`) set up like MEDUSA: same boot card,
 same per-player glasses or webcam, same tags. There is no trigger: a duck is
@@ -498,7 +515,8 @@ URL.
   `fixations.csv` (player, order, position 0–1 and in pixels, start, duration),
   `results.json` (the same plus players and their input, AprilTags or frame,
   calibration, settings, and the experience's own context — MEDUSA's scores),
-  and `scanpath.png`. A **part** is what the experience starts over: a MEDUSA
+  and `scanpath.png` (MEDUSA with the shadow estimator on adds
+  `adaptive-shadow.json`). A **part** is what the experience starts over: a MEDUSA
   round (*new round*), a POLITICAL VISION cartoon (measured in the cartoon's
   own pixels), a DUCK HUNT game, a DUET piece, a MAGNETIC POETRY poem. LIVE
   GAZE writes its images exactly as before, in `live-gaze/`.

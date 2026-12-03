@@ -61,11 +61,29 @@
         // Mapped gaze actually flowing.
         live: !!c.at && performance.now() - c.at < STALE_MS,
         x: c.x, y: c.y,
+        // Sample bookkeeping for the adaptive-difficulty estimator: how many
+        // samples have arrived (seq), when the last did (at), and the samples
+        // dropped because the glasses reported they were off (unworn).
+        seq: c.seq || 0,
+        at: c.at || 0,
+        unworn: c.unworn || 0,
+        unwornAt: c.unwornAt || 0,
         // Several surfaces: tags in view per surface, and the last one gazed on.
         screens: c.screens || null,
         on: c.on || null,
       };
     });
+  }
+
+  // Every mapped sample, numbered, in a short ring per player. The page draws
+  // at its own rate and Tracking keeps only the latest position, so a reader
+  // that wants each sample exactly once (the adaptive-difficulty estimator)
+  // takes them from here. Read-only for everyone else; nothing in play uses it.
+  const SAMPLE_RING = 256;
+  function remember(c) {
+    c.seq = (c.seq || 0) + 1;
+    (c.buf || (c.buf = [])).push({ seq: c.seq, t: c.at, x: c.x, y: c.y });
+    if (c.buf.length > SAMPLE_RING) c.buf.shift();
   }
 
   function emit() {
@@ -179,7 +197,10 @@
     for (const p of players) {
       const c = conn[p.id];
       if (!c || c.x == null || !c.at || now - c.at > STALE_MS) continue;
-      pointers.push({ id: p.pointerId, x: c.x, y: c.y });
+      // seq and t identify the SAMPLE: this runs on a timer too, and
+      // re-publishes the same position until it goes stale. Nothing in the
+      // game reads them; the estimator uses them to count each sample once.
+      pointers.push({ id: p.pointerId, x: c.x, y: c.y, seq: c.seq, t: c.at });
     }
     Tracking.setExternalPointers(pointers);
   }
@@ -209,6 +230,7 @@
         c.x = sample.x;
         c.y = sample.y;
         c.at = performance.now();
+        remember(c);
         if (c.state !== "streaming") { c.state = "streaming"; c.detail = ""; emit(); }
         publish();
       });
@@ -272,8 +294,9 @@
       }
       if (msg.type === "gaze") {
         // worn === false means the glasses are off the face; holding the last
-        // position would leave a ghost pointer parked on a blob.
-        if (msg.worn === false) return;
+        // position would leave a ghost pointer parked on a blob. Counted, so
+        // "glasses off" can be told apart from a network stall.
+        if (msg.worn === false) { c.unworn = (c.unworn || 0) + 1; c.unwornAt = performance.now(); return; }
         if (multi) {
           if (!msg.screen || !multi.some((sc) => sc.key === msg.screen)) return;
           c.at = performance.now();
@@ -287,6 +310,7 @@
         c.x = msg.x;
         c.y = msg.y;
         c.at = performance.now();
+        remember(c);
         publish();
         return;
       }
@@ -350,6 +374,14 @@
 
     players: () => snapshot(),
     pointerIdFor: (id) => `player-${id}`,
+
+    // The samples of one player that arrived after `afterSeq`, oldest first
+    // (copies). At most the last 256.
+    samples(playerId, afterSeq = 0) {
+      const c = conn[playerId];
+      if (!c || !c.buf) return [];
+      return c.buf.filter((s) => s.seq > afterSeq).map((s) => ({ ...s }));
+    },
     screen: () => (screen ? { ...screen } : null),
 
     // Several surfaces (see `multi`): replace one (same key) or the set, and

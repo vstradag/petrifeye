@@ -278,6 +278,9 @@
   function newRound() {
     // The round that ends is saved, with its score, before the score resets.
     if (window.DataCollection) DataCollection.newPart("round");
+    // Anything else that keeps per-round state (the adaptive-difficulty
+    // shadow log) closes its round here, after the save above has frozen it.
+    window.dispatchEvent(new CustomEvent("medusa-new-round"));
     for (const k of Object.keys(scores)) scores[k] = 0;
     if (typeof teamScore !== "undefined") teamScore = 0;
     blobs.forEach((b) => b.unpetrify());
@@ -312,5 +315,12 @@
     setTimeout(broadcastSnapshot, 400);
   }));
 
-  window.MedusaAnalysis = { state: A, newRound, broadcastSnapshot, openObserver };
+  // Is this pointer inside a fixation right now (the same detector and
+  // settings as the recorded fixations)? null when it has never been seen.
+  function fixating(pid) {
+    const e = entries.get(pid);
+    return e ? !!e.det.current() : null;
+  }
+
+  window.MedusaAnalysis = { state: A, newRound, broadcastSnapshot, openObserver, fixating };
 })();

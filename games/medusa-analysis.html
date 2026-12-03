@@ -165,6 +165,31 @@
   .look-line .mp-dot { background:none !important; border:1.5px solid currentColor; box-sizing:border-box; }
   .look-line .mp-dot.sq { border-radius:0; }
   .look-line .fur-row { display:none; }
+
+  /* Adaptive difficulty, shadow mode (games/medusa-adaptive.js). The settings
+     section, and the operator display: top centre, under the scoreboard —
+     the band between the corner tags — and click-through, so it can never
+     occlude a tag or take a click meant for the game. */
+  .ad-section { margin-top:12px; padding-top:10px; border-top:1px solid #2a2c33; }
+  .ad-section .ad-title { font-size:10px; letter-spacing:.24em; text-transform:uppercase; color:#c98f8f; margin-bottom:4px; }
+  .ad-section .mp-toggle-row { margin-top:4px; padding-top:4px; border-top:0; }
+  .ad-section .ma-row { margin:8px 0 6px; padding-bottom:0; border-bottom:0; }
+  .ad-section .ad-status { font-size:10px; color:#8d8b88; }
+  .ad-section .ad-note { font-size:10px; line-height:1.5; color:#6f6d6a; margin-top:4px; }
+  .ad-overlay {
+    position:fixed; top:74px; left:50%; transform:translateX(-50%);
+    z-index:1090; pointer-events:none;   /* under the tag layer (1100): never hides a tag */ max-width:min(860px, calc(100vw - 680px)); min-width:420px;
+    font:10.5px/1.5 var(--gaze-mono); color:#d9d7d3;
+    background:rgba(6,7,11,.78); border:1px solid #2a2c33; padding:8px 12px;
+  }
+  .ad-overlay .ad-head { font-size:10px; letter-spacing:.12em; color:#c98f8f; margin-bottom:6px; }
+  .ad-overlay .ad-cols { display:flex; gap:18px; }
+  .ad-overlay .ad-p { flex:1; min-width:0; }
+  .ad-overlay .ad-name { font-weight:600; letter-spacing:.1em; }
+  .ad-overlay .ad-dim { color:#7d7b78; }
+  .ad-overlay .ad-ok { color:#5fd39a; }
+  .ad-overlay .ad-warn { color:#d8a657; }
+  .ad-overlay .ad-bad { color:#ff7a7a; }
 </style>
 </head>
 <body>
@@ -188,6 +213,7 @@
 </div>
 
 <div class="mp-panel" id="mpPanel" style="display:none"></div>
+<div class="ad-overlay" id="adOverlay" style="display:none"></div>
 <button class="mp-gear" id="mpGear" title="settings (s)" style="display:none">&#9881;</button>
 
 <!-- Same tuning panel as single player. Hidden by default here: during a
@@ -251,6 +277,23 @@
       <option value="webgazer">webcam — worst case</option>
     </select>
   </label>
+  <div class="ad-section" title="Estimates each player's tracking and play, and logs what an adaptive controller would do. It never changes the game.">
+    <div class="ad-title">adaptive difficulty</div>
+    <label class="mp-toggle-row">
+      <input type="checkbox" id="toggle-adapt-shadow" />
+      <span>shadow estimator (logs only)</span>
+    </label>
+    <label class="mp-toggle-row">
+      <input type="checkbox" id="toggle-adapt-overlay" />
+      <span>operator display (d)</span>
+    </label>
+    <div class="ma-row">
+      <button class="ma-mini" id="adDownload" title="Every round so far, as JSON">download log</button>
+      <button class="ma-mini" id="adRestart" title="Forget every estimate and start a fresh log">restart estimator</button>
+    </div>
+    <div class="ad-status" id="adStatus"></div>
+    <div class="ad-note" id="adNote">Active adaptation is off in this build: nothing here changes dwell, tolerance or scores. Also: <b>?adapt=shadow</b>.</div>
+  </div>
 </div>
 
 <script src="../vendor/p5.min.js"></script>
@@ -777,7 +820,10 @@ DataCollection.init({
     mode: { compete: "competitive", coop: "cooperative", hold: "cooperative-hold-and-strike" }[gameMode],
     scores: { ...scores },
     ...(coop ? { together: teamScore } : {}),
+    adaptive: window.AdaptiveShadow ? AdaptiveShadow.summary() : { mode: "off" },
   }),
+  // The adaptive-difficulty shadow log, when it is on (games/medusa-adaptive.js).
+  files: () => (window.AdaptiveShadow ? AdaptiveShadow.files() : []),
   partLabel: "round",
 });
 // The look first, then the game mode, then AprilTags or the frame, then
@@ -801,5 +847,8 @@ if (new URLSearchParams(location.search).has("sim")) start(true);
 <script src="../sketch.js"></script>
 <script src="../shared/gaze/fixations.js"></script>
 <script src="medusa-analysis.js"></script>
+<script src="../shared/adaptive/stats.js"></script>
+<script src="../shared/adaptive/estimator.js"></script>
+<script src="medusa-adaptive.js"></script>
 </body>
 </html>
