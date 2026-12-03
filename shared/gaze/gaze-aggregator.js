@@ -197,9 +197,11 @@
     for (const p of players) {
       const c = conn[p.id];
       if (!c || c.x == null || !c.at || now - c.at > STALE_MS) continue;
-      // seq and t identify the SAMPLE: this runs on a timer too, and
-      // re-publishes the same position until it goes stale. Nothing in the
-      // game reads them; the estimator uses them to count each sample once.
+      // seq and t identify the SAMPLE: this runs on a timer too, and with
+      // every other player's sample, re-publishing the same position until it
+      // goes stale. Tracking dates the pointer by them, so a repeat is not
+      // fresh (shared/tracking.js, arrivalOf); the estimator counts each
+      // sample once by them.
       pointers.push({ id: p.pointerId, x: c.x, y: c.y, seq: c.seq, t: c.at });
     }
     Tracking.setExternalPointers(pointers);
