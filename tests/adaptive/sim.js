@@ -97,12 +97,15 @@ function run(opts) {
         p.next += 1000 / p.hz;
       }
     }
-    // The game: pointers as the aggregator publishes them (the last sample,
-    // re-published while < 1.5 s old), the arbiter, the dwell.
+    // The game: pointers as Tracking hands them on (shared/tracking.js),
+    // dated by the last sample's arrival: fresh up to 300 ms, then held at
+    // their place (no dwell gained or lost), withdrawn after 1.2 s. The
+    // longer hold near a screen edge is not modelled. Then the arbiter and
+    // the dwell.
     const pointers = [];
     for (const p of ps) {
-      if (!p.latest || t - p.latest.t > 1500) continue;
-      pointers.push({ id: p.key, x: p.latest.x, y: p.latest.y, held: false });
+      if (!p.latest || t - p.latest.t > 1200) continue;
+      pointers.push({ id: p.key, x: p.latest.x, y: p.latest.y, held: t - p.latest.t > 300 });
     }
     const live = world.filter((e) => e.live).map((e) => ({ id: e.id, x: e.x, y: e.y, radius: e.r }));
     focus = arbiter.resolve(pointers, live);
@@ -119,7 +122,7 @@ function run(opts) {
         const ptr = pointers.find((q) => q.id === p.key);
         const samples = repeatSamples && !p.fresh.length && p.latest ? [p.latest] : p.fresh;
         return {
-          key: p.key, present: !!ptr, held: false, samples,
+          key: p.key, present: !!ptr, held: !!(ptr && ptr.held), samples,
           calX: 0, calY: 0, focus: focus.get(p.key) || null,
           source: { kind: p.kind, streaming: true, markers: 4 },
         };

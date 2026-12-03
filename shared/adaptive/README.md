@@ -275,10 +275,10 @@ A round found in two files is counted once.
 ### 1. Automated
 
 ```bash
-node --test "tests/adaptive/*.test.js"
+node --test tests/gameplay/*.test.js "tests/adaptive/*.test.js"
 ```
 
-No dependencies; any Node ≥ 18. 40 tests:
+No dependencies; any Node ≥ 18. 44 tests:
 
 | File | What it checks |
 |---|---|
@@ -287,6 +287,7 @@ No dependencies; any Node ≥ 18. 40 tests:
 | `aggregator.test.js` | sample numbering through a fake bridge socket; glasses-off samples counted and dropped; the 256-sample ring |
 | `readonly.test.js` | the estimator never touches the page; the hook assigns no game state and calls nothing that changes play; no active mode exists |
 | `summarize.test.js` | the summariser reads saved folders and counts a duplicated round once |
+| `../gameplay/stale-gaze.test.js` | the game itself, not the estimator: the real aggregator, Tracking, arbiter and dwell with two players at 200 Hz. A still stare that keeps sending samples petrifies on time; a stalled player gains at most the 300 ms window, is held, then withdrawn, and gets going again when samples resume. Competitive mode only so far |
 
 ### 2. By hand, with the mouse (no glasses needed)
 
@@ -352,7 +353,7 @@ node shared/adaptive/summarize.js ~/petrifeye-recordings/medusa/<session>
 | Is the instrument blamed, not the player? | in rounds with tracking trouble: alerts and censoring, no easing for that player |
 | Would it be stable? | ≤ 2 would-changes per player per 2-minute round; no ease-then-harden within 20 s |
 | Do the priors fit? | the posterior *h*, λ and *m* across players, to refit the priors before any active use |
-| How large is the stall effect? | `avail.frozenFresh` (see limitations) |
+| How often does tracking stall? | `avail.held` and the `gap` events: time with no new sample for longer than the 300 ms freshness window, when play pauses for that player. `avail.frozenFresh` should stay small (see limitations) |
 
 ---
 
@@ -368,12 +369,15 @@ node shared/adaptive/summarize.js ~/petrifeye-recordings/medusa/<session>
   an eye a player looks at, and is only measured on small eyes.
 - **Mouse test mode** checks the plumbing, not the numbers. A mouse has no noise, and its "samples" are
   frames.
-- **A stall the game doesn't see.** This is a finding about the existing game, measured here and left
-  unfixed. When a Neon stops sending, the aggregator re-publishes the last position every 200 ms for up
-  to 1.5 s. Tracking timestamps a pointer when it is published, not when its sample arrived, so a stalled
-  pointer is never flagged `held` and keeps building dwell on the eye it is frozen on for up to 1.5 s.
-  The estimator counts that time as `avail.frozenFresh`. A fix (stamp freshness only when `seq` changes)
-  would change play, so it is not part of this build.
+- **Stalls, and the 300 ms freshness window.** When a Neon stops sending, the aggregator re-publishes
+  the last position every 200 ms, and with every sample of the other player, for up to 1.5 s. Tracking
+  used to date a pointer by when it was published, so a stalled pointer stayed "fresh" and kept building
+  dwell on the eye it was frozen on. It now dates it by its sample's arrival (`shared/tracking.js`,
+  tested in `tests/gameplay/stale-gaze.test.js`): held after 300 ms without a new sample, withdrawn
+  after 1.2 s (4 s near a screen edge). The first 300 ms of a stall still count, as they always did for
+  single-player gaze: that window absorbs normal Wi-Fi bunching. `avail.frozenFresh` (the estimator saw
+  no sample for > 150 ms while the game's pointer was still fresh) measures what that window lets
+  through, and the shadow logs will show whether it should be shorter for Neon.
 - **A new visitor in the same glasses** inherits the estimates until the next round. Rounds are the unit.
 
 ---
@@ -393,7 +397,7 @@ node shared/adaptive/summarize.js ~/petrifeye-recordings/medusa/<session>
   - every mapped sample is numbered (`seq`, `t`) and kept in a 256-sample ring, read with
     `GazeAggregator.samples(id, afterSeq)`;
   - glasses-off samples are counted (`unworn`, `unwornAt`) and still dropped;
-  - published pointers carry `seq` and `t`, which nothing in the game reads.
+  - published pointers carry `seq` and `t`.
 - **`shared/gaze/data-collection.js`:**
   - optional `files()` in `init`: further text files saved with each part, frozen when the part ends;
   - the save on closing drops them if the request would be too large.
@@ -404,3 +408,8 @@ node shared/adaptive/summarize.js ~/petrifeye-recordings/medusa/<session>
   - loads the three scripts;
   - adds the settings section and the display;
   - passes the log and summary to data collection.
+
+**Changed play, a bug fix outside the estimator:**
+- **`shared/tracking.js`:** a gaze pointer is dated by its sample's arrival (`t`, else `seq`), not by
+  when it was last re-published, so a stalled Neon is held and then withdrawn instead of building dwell
+  (see limitations). Mouse play and single-player gaze are unchanged.
