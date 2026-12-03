@@ -25,6 +25,13 @@
 #   PETRIFEYE_PYTHON_DRYRUN=1  fetch and verify the Python installer, do not run it
 #   PETRIFEYE_NO_GIT=1      download the project even if git is available
 
+# Piped through `curl | bash`, bash reads this script from standard input while
+# running it, so a command that reads stdin swallows the rest of the script and
+# the install stops without a word (Homebrew installing Python did that). The
+# braces around everything make bash read the whole script before it runs any
+# of it; a download cut off midway then runs nothing at all.
+{
+
 set -u
 
 REPO="vstradag/petrifeye"
@@ -227,3 +234,5 @@ say "  (a hotspot, not eduroam), Neon Companion open with the glasses plugged in
 if [ -z "${PETRIFEYE_NO_START:-}" ] && ask "Start PetrifEye now?" n; then
   exec bash "$DEST/Start PetrifEye.command" < /dev/tty
 fi
+
+}
