@@ -1,5 +1,6 @@
 // The AprilTags start small and grow until every pair of glasses sees all
-// four, so they end at the smallest size that works (shared/gaze/tag-sizer.js).
+// four, then one step more as a margin, so they end just above the smallest
+// size that works (shared/gaze/tag-sizer.js).
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -37,12 +38,21 @@ test("starts at the bridge's 60 px floor and grows by a fifth every 1.5 s while 
   assert.deepEqual([...run(s, 4.6, () => [neon(0)])], [72, 86, 104]);
 });
 
-test("stops at the first size every pair of glasses sees steadily", () => {
+test("stops one step above the first size every pair of glasses sees steadily", () => {
   const s = sizer();
   s.start();
-  run(s, 30, (size) => [neon(size >= 150 ? 4 : size >= 120 ? 2 : 0)]);
+  const asked = run(s, 30, (size) => [neon(size >= 150 ? 4 : size >= 120 ? 2 : 0)]);
   assert.equal(s.state, "fitted");
-  assert.equal(s.size, 179);   // 60 72 86 104 124 149 179: the first ≥ 150
+  assert.equal(s.size, 215);   // 60 72 86 104 124 149 179: the first ≥ 150; then 215
+  assert.equal(asked[asked.length - 1], 215, "the margin size is asked for, so the bridges hear it");
+});
+
+test("the margin never goes past 600 px", () => {
+  const s = sizer();
+  s.start();
+  run(s, 60, (size) => [neon(size >= 600 ? 4 : 0)]);
+  assert.equal(s.state, "fitted");
+  assert.equal(s.size, 600);
 });
 
 test("two players: it grows until both see all four", () => {
@@ -50,7 +60,7 @@ test("two players: it grows until both see all four", () => {
   s.start();
   run(s, 30, (size) => [neon(size >= 100 ? 4 : 0), neon(size >= 140 ? 4 : 1)]);
   assert.equal(s.state, "fitted");
-  assert.equal(s.size, 149);
+  assert.equal(s.size, 179);   // both from 149, plus the margin
 });
 
 test("a count left over from the old size, or a flicker, does not stop it", () => {
@@ -69,7 +79,7 @@ test("seeing all four just as a step ends is let finish", () => {
   let t = 0;
   run(s, 3, () => { t += 0.1; return [neon(t > 1.1 ? 4 : 0)]; });
   assert.equal(s.state, "fitted");
-  assert.equal(s.size, 60);
+  assert.equal(s.size, 72);   // seen at 60, plus the margin
 });
 
 test("waits, without growing, while no Neon is streaming", () => {
@@ -85,7 +95,7 @@ test("a player who isn't streaming is not waited for", () => {
   s.start();
   run(s, 3, () => [neon(4), neon(0, { streaming: false })]);
   assert.equal(s.state, "fitted");
-  assert.equal(s.size, 60);
+  assert.equal(s.size, 72);
 });
 
 test("never seen: it stops at 600 px", () => {

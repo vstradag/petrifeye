@@ -1,7 +1,8 @@
 // The AprilTags at the smallest size that works. They start at the bridge's
 // floor (60 px: smaller is undetectable, not discreet) and grow by a fifth
 // every 1.5 s until every pair of glasses that is streaming sees all four
-// tags, steadily, for 0.8 s. There they stop.
+// tags, steadily, for 0.8 s. Then one step more, as a margin for a visitor
+// who stands a little further back, and there they stop (never past 600 px).
 //
 //   const sizer = new TagSizer();
 //   GazeAggregator.setMarkerSize(sizer.start());
@@ -46,8 +47,10 @@
       this.t += dt;
       if (watched.every((p) => p.markers >= 4)) {
         this.held += dt;
-        if (this.held >= this.o.hold - EPS) this._state = "fitted";
-        return null;
+        if (this.held < this.o.hold - EPS) return null;
+        this._state = "fitted";
+        this.n++;   // the margin (the size never passes max)
+        return this.size;
       }
       this.held = 0;
       if (this.t < this.o.step - EPS) return null;

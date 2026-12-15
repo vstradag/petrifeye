@@ -281,7 +281,7 @@
     <div class="tuning-row"><span>marker size</span><span id="tv-marker">300px</span></div>
     <input type="range" id="slider-marker" min="60" max="600" value="300" step="10" />
   </label>
-  <div class="mp-fit-row" title="Start the tags at 60px and grow them until every pair of glasses sees all four: the smallest size that works. Runs by itself at start; again here for glasses put on late.">
+  <div class="mp-fit-row" title="Start the tags at 60px and grow them until every pair of glasses sees all four, then one step more as a margin. Runs by itself at start; again here for glasses put on late.">
     <button class="ma-mini" id="maFitTags" type="button">fit tags: smallest that works</button>
   </div>
   <label>
@@ -683,8 +683,9 @@ function showMarkerSize(px) {
   if (Number(markerSlider.value) !== px) markerSlider.value = px;
 }
 
-// The tags at the smallest size that works (shared/gaze/tag-sizer.js): from
-// 60px they grow until every pair of glasses streaming sees all four. Run
+// The tags just above the smallest size that works (shared/gaze/tag-sizer.js):
+// from 60px they grow until every pair of glasses streaming sees all four,
+// then one step more as a margin. Run
 // when play starts with the tags, since the start card covers them before,
 // and again from the gear for glasses put on late.
 const tagSizer = new TagSizer();
