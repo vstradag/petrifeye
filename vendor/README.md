@@ -8,6 +8,16 @@ that dies because a CDN is unreachable is not acceptable. Update with:
     curl -L -o vendor/p5.min.js \
       https://cdn.jsdelivr.net/npm/p5@<version>/lib/p5.min.js
 
+## matter.min.js — v0.20.0
+[Matter.js](https://brm.io/matter-js/) (MIT). The physics of MEDUSA's MIT
+look (Bernat's Gazeboard, `games/mit/`), which loaded it from cdnjs. Vendored
+so the museum build runs offline. Checked against cdnjs's published hash,
+sha512-6+7rTBmR6pRFe9fa0vCFjFaHZj/XYa7774bEBzRtxgdpIJOS++R3cKd6Prg/eJmxtsJotd8KAg4g57uuVQsZKA==.
+Update with:
+
+    curl -L -o vendor/matter.min.js \
+      https://cdnjs.cloudflare.com/ajax/libs/matter-js/<version>/matter.min.js
+
 ## webgazer.js — Brown copy, Last-Modified 2026-02-24
 [WebGazer.js](https://webgazer.cs.brown.edu/) (GPLv3; LGPLv3 for companies
 valued under $1M). Webcam eye tracking. Taken from the Brown site the pages

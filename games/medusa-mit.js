@@ -21,11 +21,11 @@
 // With the mouse stand-in (?sim) the aggregator is silent and his own mouse
 // and keys play: mouse = P1, WASD or arrows bring in P2, p sends them away.
 (function () {
-  const BASE = (document.currentScript && document.currentScript.src)
-    ? new URL("mit/", document.currentScript.src).href : "mit/";
-  // Matter.js 0.20.0, the physics his rooms are built on, as his index.html
-  // loads it. MIT needs it offline: vendor/matter.min.js is the next step.
-  const MATTER = "https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.20.0/matter.min.js";
+  const HERE = (document.currentScript && document.currentScript.src) || location.href;
+  const BASE = new URL("mit/", HERE).href;
+  // Matter.js 0.20.0, the physics his rooms are built on. His index.html
+  // loads it from cdnjs; ours is vendored, so MIT runs offline.
+  const MATTER = new URL("../vendor/matter.min.js", HERE).href;
   // His index.html's order.
   const FILES = ["tracking.js", "sound.js", "elements.js", "powers.js", "eyes.js",
     "rooms.js", "settings.js", "grab.js", "render.js", "main.js"];
