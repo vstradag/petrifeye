@@ -17,7 +17,7 @@ function load() {
   vm.runInContext(fs.readFileSync(path.join(__dirname, "../..", f), "utf8"), ctx, { filename: f });
   // His constants, as Eyes.E and Powers.W give them (the ones the hints read).
   return new ctx.MitHints.Coach({
-    E: { AURA: 100 },
+    E: { AURA: 100, EYE_WAKE: 4 },
     W: { ATTRACT_RADIUS: 260, TEAM_REACH: 1.3, FIELD_DRAWN: 0.32, ROPE_MAX: 620 },
   });
 }
@@ -52,34 +52,47 @@ test("medusa, alone: no cue before 2 s; then the eye nearest the player is shown
   assert.equal(cues[0].target, near);
 });
 
-test("medusa: while an eye is being stared at, no cue", () => {
+test("medusa: while an eye is being held, the cue sits on that eye: hold it the full second", () => {
   const c = load();
-  const e = eye(300, 250);
-  e.plugin.eye.stare = 0.3;
-  assert.equal(run(c, room(MEDUSA, [e]), [P1], 3).length, 0);
+  const near = eye(220, 220), held = eye(600, 400);
+  held.plugin.eye.stare = 0.3;
+  const r = room(MEDUSA, [near, held]);
+  assert.equal(run(c, r, [P1], 1.9).length, 0);
+  const cues = run(c, r, [P1], 0.2);
+  assert.equal(cues.length, 1);
+  assert.equal(cues[0].target, held);
 });
 
-test("medusa: the cue goes as soon as the player starts staring", () => {
+test("medusa: glancing from eye to eye is not doing it: after 2 s without a stone the cue shows", () => {
   const c = load();
-  const e = eye(300, 250);
-  const r = room(MEDUSA, [e]);
-  assert.equal(run(c, r, [P1], 2.5).length, 1);
-  e.plugin.eye.stare = 0.05;
-  assert.equal(run(c, r, [P1], 1 / 60).length, 0);
-  e.plugin.eye.stare = 0;
-  assert.equal(run(c, r, [P1], 1.5).length, 0, "and the 2 s start again");
+  const a = eye(300, 250), b = eye(500, 300);
+  const r = room(MEDUSA, [a, b]);
+  // 0.5 s on one eye, 0.5 s on the other, over and over: never the full second.
+  let cues = [], shownAt = null;
+  for (let i = 0; i < 180; i++) {
+    const onA = Math.floor(i / 30) % 2 === 0;
+    a.plugin.eye.stare = onA ? (i % 30) / 60 : 0;
+    b.plugin.eye.stare = onA ? 0 : (i % 30) / 60;
+    cues = c.update(r, [P1], 1 / 60, false);
+    if (cues.length && shownAt == null) shownAt = i / 60;
+  }
+  assert.ok(shownAt >= 1.95 && shownAt <= 2.05, `shown at ${shownAt}`);
+  assert.equal(cues.length, 1, "and still shown, on the eye being held");
+  assert.equal(cues[0].target, b);
 });
 
-test("medusa, team: P2 who holds nothing is shown how to hold; P1 striking is left alone", () => {
+test("medusa, team: P2 who holds nothing is shown how to hold; P1 is shown the eye they are on", () => {
   const c = load();
   const a = eye(300, 250), b = eye(950, 550);
   a.plugin.eye.stare = 0.4;
   const cues = run(c, room(MEDUSA, [a, b], { team: true }), [P1, P2], 2.5);
-  assert.equal(cues.length, 1);
-  assert.equal(cues[0].id, "p2");
-  assert.equal(cues[0].kind, "hold");
-  assert.equal(cues[0].target, b);
-  assert.equal(cues[0].radius, 100);
+  assert.equal(cues.length, 2);
+  const p2 = cues.find((q) => q.id === "p2"), p1 = cues.find((q) => q.id === "p1");
+  assert.equal(p2.kind, "hold");
+  assert.equal(p2.target, b);
+  assert.equal(p2.radius, 100);
+  assert.equal(p1.kind, "strike");
+  assert.equal(p1.target, a);
 });
 
 test("medusa, team: P1 is shown the eye P2 holds, not merely the nearest", () => {
@@ -91,6 +104,43 @@ test("medusa, team: P1 is shown the eye P2 holds, not merely the nearest", () =>
   assert.equal(cues[0].id, "p1");
   assert.equal(cues[0].kind, "strike");
   assert.equal(cues[0].target, held);
+});
+
+const rock = (x, y, eyeStare = 0) => ({ position: { x, y }, plugin: { stone: true, rock: { r: 25, eyeStare } } });
+const waking = (x, y, stone) => { const e = eye(x, y); e.plugin.eye.target = stone; return e; };
+
+test("medusa: an eye waking a stone is shown at once, a sightline from the eye to the stone", () => {
+  const c = load();
+  const st = rock(600, 650, 1), w = waking(700, 550, st);
+  const cues = run(c, room(MEDUSA, [st, w, eye(300, 250)]), [P1], 0.1);
+  const sight = cues.filter((q) => q.kind === "wake");
+  assert.equal(sight.length, 1);
+  assert.equal(sight[0].eye, w);
+  assert.equal(sight[0].stone, st);
+  assert.equal(sight[0].k, 0.25);
+});
+
+test("medusa: a stone a quarter awake shows the player its waker at once, not after 2 s", () => {
+  const c = load();
+  const st = rock(600, 650, 0.9), w = waking(700, 550, st), near = eye(220, 220);
+  const r = room(MEDUSA, [st, w, near]);
+  assert.equal(run(c, r, [P1], 0.1).filter((q) => q.id).length, 0, "under a quarter: only the sightline");
+  st.plugin.rock.eyeStare = 1.1;
+  const cue = run(c, r, [P1], 0.1).find((q) => q.id === "p1");
+  assert.equal(cue.kind, "strike");
+  assert.equal(cue.target, w, "the waker, not the nearest eye");
+});
+
+test("medusa, team: the waker is shown to both, P2 to hold it (held, it stops staring), P1 to petrify it", () => {
+  const c = load();
+  const st = rock(600, 650, 1.5), w = waking(700, 550, st);
+  const cues = run(c, room(MEDUSA, [st, w, eye(300, 250)], { team: true }), [P1, P2], 0.1).filter((q) => q.id);
+  assert.equal(cues.length, 2);
+  const p2 = cues.find((q) => q.id === "p2"), p1 = cues.find((q) => q.id === "p1");
+  assert.equal(p2.kind, "hold");
+  assert.equal(p2.target, w);
+  assert.equal(p1.kind, "strike");
+  assert.equal(p1.target, w);
 });
 
 test("medusa: a stone appearing counts as doing it", () => {
@@ -163,6 +213,17 @@ test("lodestone: carrying an eye is doing it; none near shows an eye and the way
   assert.equal(cues[0].kind, "magnet");
   assert.equal(cues[0].target, far);
   assert.deepEqual({ ...cues[0].exit }, { x: 1000, y: 700 });
+});
+
+test("lodestone: carrying an eye away from the exit is not doing it", () => {
+  const c = load();
+  const close = eye(690, 240);
+  const r = room(LODESTONE, [close], { exitX: 1000, exitW: 80 });
+  const p = { id: "p1", x: 600, y: 200 };
+  let cues = [];
+  for (let i = 0; i < 132; i++) { p.x -= 2; close.position.x -= 2; cues = c.update(r, [p], 1 / 60, false); }
+  assert.equal(cues.length, 1);
+  assert.equal(cues[0].kind, "magnet");
 });
 
 test("lodestone: eyes held but the gaze still for 2 s is shown the way to the exit", () => {
