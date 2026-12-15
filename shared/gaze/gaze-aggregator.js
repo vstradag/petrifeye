@@ -68,6 +68,13 @@
     });
   }
 
+  // Number each mapped sample as it arrives. publish() hands the number (seq)
+  // and the arrival time (t) to Tracking, which dates a pointer by them: a
+  // position re-published without a new sample is then not a fresh look.
+  function remember(c) {
+    c.seq = (c.seq || 0) + 1;
+  }
+
   function emit() {
     window.dispatchEvent(new CustomEvent("gaze-players", { detail: snapshot() }));
   }
@@ -179,7 +186,11 @@
     for (const p of players) {
       const c = conn[p.id];
       if (!c || c.x == null || !c.at || now - c.at > STALE_MS) continue;
-      pointers.push({ id: p.pointerId, x: c.x, y: c.y });
+      // seq and t identify the SAMPLE: this runs on a timer too, and with
+      // every other player's sample, re-publishing the same position until it
+      // goes stale. Tracking dates the pointer by them, so a repeat is not
+      // fresh (shared/tracking.js, arrivalOf).
+      pointers.push({ id: p.pointerId, x: c.x, y: c.y, seq: c.seq, t: c.at });
     }
     Tracking.setExternalPointers(pointers);
   }
@@ -209,6 +220,7 @@
         c.x = sample.x;
         c.y = sample.y;
         c.at = performance.now();
+        remember(c);
         if (c.state !== "streaming") { c.state = "streaming"; c.detail = ""; emit(); }
         publish();
       });
@@ -287,6 +299,7 @@
         c.x = msg.x;
         c.y = msg.y;
         c.at = performance.now();
+        remember(c);
         publish();
         return;
       }

@@ -24,6 +24,7 @@
     simSecondPos: { x: 0, y: 0 },
     lastUpdateAt: 0,
     seen: new Map(),   // external pointer id -> { x, y, at }
+    samples: new Map(), // external pointer id -> { seq, at } of its last sample
   };
 
   function clamp(v, lo, hi) {
@@ -70,6 +71,9 @@
   // update() instead looks correct and silently defeats the whole mechanism,
   // because the last array stays in place between calls and would be re-dated
   // as fresh on every single frame. A stall would then never be detected.
+  // The same trap one level up: the multiplayer aggregator re-publishes each
+  // player's last position on a timer and with every other player's sample,
+  // so arrival means the SAMPLE's arrival, not the call's (arrivalOf below).
   function withHeld(list, now) {
     const out = [];
     for (const [id, s] of [...state.seen]) {
@@ -84,6 +88,35 @@
       }
     }
     return out;
+  }
+
+  // When did this pointer's gaze sample arrive? A source that names its
+  // samples is judged by the sample, not by the call. The multiplayer
+  // aggregator (shared/gaze/gaze-aggregator.js) sends `t`, when the sample
+  // arrived (performance.now(), this page's clock), and `seq`, its number,
+  // and it re-publishes a player's last position every 200 ms and with every
+  // sample of the other player. Dating those repeats as new kept a stalled
+  // pointer "fresh" for up to 1.5 s: never held, so it kept building dwell on
+  // the eye it was frozen on with nobody looking. A visitor who really holds
+  // still is not affected: their glasses keep sending new samples (new seq,
+  // new t), however little the coordinates change.
+  //   t        used when it is on this clock (not ahead of it, < 60 s old)
+  //   seq      else: the same number as last time is the same sample
+  //   neither  the call is the arrival (single-player's gaze-controller calls
+  //            only when a sample arrives)
+  // `samples` outlives a withdrawn pointer, so a repeat that arrives after
+  // the pointer was withdrawn cannot bring it back as fresh.
+  function arrivalOf(p, now) {
+    if (Number.isFinite(p.t) && p.t <= now + 1 && now - p.t < 60000) {
+      state.samples.set(p.id, { seq: p.seq, at: Math.min(p.t, now) });
+      return Math.min(p.t, now);
+    }
+    if (p.seq != null) {
+      const last = state.samples.get(p.id);
+      if (last && last.seq === p.seq) return last.at;
+      state.samples.set(p.id, { seq: p.seq, at: now });
+    }
+    return now;
   }
 
   window.Tracking = {
@@ -169,17 +202,18 @@
       const now = (typeof performance !== "undefined" ? performance.now() : Date.now());
       for (const p of pointers || []) {
         if (Number.isFinite(p.x) && Number.isFinite(p.y)) {
-          state.seen.set(p.id, { x: p.x, y: p.y, at: now });
+          state.seen.set(p.id, { x: p.x, y: p.y, at: arrivalOf(p, now) });
         }
       }
     },
 
     // Held positions belong to the source that was just released; keeping them
     // would park a ghost gaze marker on screen after switching to the mouse.
-    releaseHeld() { state.seen.clear(); },
+    releaseHeld() { state.seen.clear(); state.samples.clear(); },
 
     releaseExternal() {
       state.seen.clear();
+      state.samples.clear();
       state.mode = "mouse";
       state.externalPointers = null;
     },
