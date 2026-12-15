@@ -57,11 +57,15 @@
   const arrows = [{ dir: -1, t: 0, locked: false }, { dir: 1, t: 0, locked: false }]; // ‹ › beside the dice
 
   function layoutFrame() {
-    const W = window.innerWidth, H = window.innerHeight;
-    // PetrifEye: the board sits between the AprilTags in the screen corners,
-    // so neither covers the other (games/medusa-mit.js, tagClearance).
+    const W = window.innerWidth;
+    // PetrifEye: the board is laid out in a screen of the chosen ratio,
+    // centred in the window (games/medusa-mit.js, stage), and sits between
+    // the AprilTags in the window's corners, so neither covers the other
+    // (tagClearance).
+    const st = window.MedusaMIT ? MedusaMIT.stage() : { x: 0, y: 0, w: W, h: window.innerHeight };
     const clear = window.MedusaMIT ? MedusaMIT.tagClearance() : 0;
-    const x0 = Math.max(W * 0.09, clear), x1 = Math.min(W * 0.92, W - clear), y0 = H * 0.135, y1 = H * 0.87;
+    const x0 = Math.max(st.x + st.w * 0.09, clear), x1 = Math.min(st.x + st.w * 0.92, W - clear);
+    const y0 = st.y + st.h * 0.135, y1 = st.y + st.h * 0.87;
     return { x0, x1, y0, y1, w: x1 - x0, h: y1 - y0 };
   }
 

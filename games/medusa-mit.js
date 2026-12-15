@@ -17,6 +17,8 @@
 //   tagClearance()  how far the board stays from the side edges, so it sits
 //                   between the AprilTags in the corners (games/mit/main.js,
 //                   layoutFrame).
+//   stage()         the screen his board is laid out in: a box of the chosen
+//                   ratio, 16:10 unless changed (games/medusa-mit-ratio.js).
 //   step(dt)        once a frame: MEDUSA's auto-calibration learns each
 //                   wearer's offset from his eyes (see learn), and connect()
 //                   shifts every sample by it before his layer sees it; and
@@ -32,6 +34,7 @@
   // loads it from cdnjs; ours is vendored, so MIT runs offline.
   const MATTER = new URL("../vendor/matter.min.js", HERE).href;
   const HINTS = new URL("medusa-mit-hints.js", HERE).href;
+  const RATIO = new URL("medusa-mit-ratio.js", HERE).href;
   // His index.html's order.
   const FILES = ["tracking.js", "sound.js", "elements.js", "powers.js", "eyes.js",
     "rooms.js", "settings.js", "grab.js", "render.js", "main.js"];
@@ -151,11 +154,17 @@
     hints = hintLayer();
     keepTrackingFresh();
     followMarkers();
-    loading = [MATTER, ...FILES.map((f) => BASE + f), HINTS]
-      .reduce((p, src) => p.then(() => script(src)), Promise.resolve());
+    loading = [RATIO, MATTER, ...FILES.map((f) => BASE + f), HINTS]
+      .reduce((p, src) => p.then(() => script(src)), Promise.resolve())
+      .then(() => MitRatio.mount());
     loading.catch((err) => console.error(err));
     return loading;
   }
 
-  window.MedusaMIT = { connect, load, step, tagClearance };
+  function stage() {
+    const W = window.innerWidth, H = window.innerHeight;
+    return window.MitRatio ? MitRatio.fit(W, H, MitRatio.get()) : { x: 0, y: 0, w: W, h: H };
+  }
+
+  window.MedusaMIT = { connect, load, step, tagClearance, stage };
 })();
