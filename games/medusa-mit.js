@@ -19,7 +19,9 @@
 //                   layoutFrame).
 //   step(dt)        once a frame: MEDUSA's auto-calibration learns each
 //                   wearer's offset from his eyes (see learn), and connect()
-//                   shifts every sample by it before his layer sees it.
+//                   shifts every sample by it before his layer sees it; and
+//                   a player who hasn't done what the room expects for 2 s
+//                   is shown it by a ghost (games/medusa-mit-hints.js).
 //
 // With the mouse stand-in (?sim) the aggregator is silent and his own mouse
 // and keys play: mouse = P1, WASD or arrows bring in P2, p sends them away.
@@ -29,6 +31,7 @@
   // Matter.js 0.20.0, the physics his rooms are built on. His index.html
   // loads it from cdnjs; ours is vendored, so MIT runs offline.
   const MATTER = new URL("../vendor/matter.min.js", HERE).href;
+  const HINTS = new URL("medusa-mit-hints.js", HERE).href;
   // His index.html's order.
   const FILES = ["tracking.js", "sound.js", "elements.js", "powers.js", "eyes.js",
     "rooms.js", "settings.js", "grab.js", "render.js", "main.js"];
@@ -90,6 +93,32 @@
   // Tracking; with the sketch still, this does.
   function step(dt) {
     learn(Tracking.update(), dt);
+    hint(dt);
+  }
+
+  // The hints draw on their own canvas over his board, cleared every frame.
+  let hints = null, coach = null;
+  function hintLayer() {
+    const canvas = document.createElement("canvas");
+    canvas.className = "mit-hints";
+    document.body.appendChild(canvas);
+    const size = () => {
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = window.innerWidth * dpr;
+      canvas.height = window.innerHeight * dpr;
+    };
+    size();
+    window.addEventListener("resize", size);
+    return canvas.getContext("2d");
+  }
+  function hint(dt) {
+    if (!hints || !window.MitHints || !window.gazeboard || !window.Eyes || !window.Powers) return;
+    coach = coach || new MitHints.Coach({ E: Eyes.E, W: Powers.W });
+    const cues = coach.update(gazeboard.room, BoardTracking.getPointers(), dt, gazeboard.sliding);
+    const dpr = window.devicePixelRatio || 1;
+    hints.setTransform(dpr, 0, 0, dpr, 0, 0);
+    hints.clearRect(0, 0, window.innerWidth, window.innerHeight);
+    MitHints.draw(hints, cues, performance.now() / 1000);
   }
 
   function keepTrackingFresh() {
@@ -119,9 +148,10 @@
     canvas.id = "c";                  // his main.js draws on #c
     canvas.className = "mit-board";
     document.body.appendChild(canvas);
+    hints = hintLayer();
     keepTrackingFresh();
     followMarkers();
-    loading = [MATTER, ...FILES.map((f) => BASE + f)]
+    loading = [MATTER, ...FILES.map((f) => BASE + f), HINTS]
       .reduce((p, src) => p.then(() => script(src)), Promise.resolve());
     loading.catch((err) => console.error(err));
     return loading;

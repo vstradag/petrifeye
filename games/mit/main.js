@@ -678,6 +678,7 @@
   // in a hidden tab, where requestAnimationFrame is paused).
   window.gazeboard = {
     get room() { return active; },
+    get sliding() { return !!slide; },   // PetrifEye: the hints wait while rooms slide
     goTo,
     advance(seconds, pointersFn = () => []) {
       for (let i = 0; i < seconds * 60; i++) tick(1 / 60, pointersFn(active));
