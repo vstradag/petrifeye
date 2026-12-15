@@ -38,6 +38,11 @@
   let multi = null;           // [{ key, ids, surface: { w, h, marker } }]
   let onSample = null;
 
+  // Each NEW mapped sample, as it arrives: (pointerId, x, y). For a game with
+  // its own input layer (MEDUSA's MIT look), which must not be fed the
+  // re-published repeats publish() sends. Silent while a stand-in drives.
+  let gazeListener = null;
+
   // What locates the screen ("tags" | "frame"), once the experience's start-up
   // question has been answered. null: leave the bridges as they are.
   let surfaceSource = null;
@@ -301,6 +306,7 @@
         c.at = performance.now();
         remember(c);
         publish();
+        if (publishing && gazeListener) gazeListener(p.pointerId, msg.x, msg.y);
         return;
       }
       if (msg.type === "pupil") {
@@ -363,6 +369,7 @@
 
     players: () => snapshot(),
     pointerIdFor: (id) => `player-${id}`,
+    onGaze(fn) { gazeListener = fn || null; },
     screen: () => (screen ? { ...screen } : null),
 
     // Several surfaces (see `multi`): replace one (same key) or the set, and

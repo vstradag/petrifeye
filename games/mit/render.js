@@ -148,7 +148,7 @@
       }
       ctx.setLineDash([]);
       ctx.font = "12px ui-monospace, monospace";
-      ctx.fillText(`${room.def.name}  shapes ${room.shapes.length}  goal ${room.goal.filled}/${room.goal.need}  ${Tracking.isExternal() ? "gaze" : "mouse"}  players ${Tracking.players()}`, f.x0, f.y1 + 20);
+      ctx.fillText(`${room.def.name}  shapes ${room.shapes.length}  goal ${room.goal.filled}/${room.goal.need}  ${BoardTracking.isExternal() ? "gaze" : "mouse"}  players ${BoardTracking.players()}`, f.x0, f.y1 + 20);
     }
     ctx.restore();
   }
@@ -272,9 +272,9 @@
       ctx.save();
       ctx.font = "11px ui-monospace, monospace";
       ctx.lineWidth = 1;
-      const info = Tracking.debugInfo();
+      const info = BoardTracking.debugInfo();
       info.forEach((g, i) => {
-        const live = g.age <= Tracking.T.STALE;
+        const live = g.age <= BoardTracking.T.STALE;
         ctx.globalAlpha = live ? 1 : 0.35;
         if (g.rx != null) { ctx.beginPath(); ctx.moveTo(g.rx - 5, g.ry - 5); ctx.lineTo(g.rx + 5, g.ry + 5); ctx.moveTo(g.rx + 5, g.ry - 5); ctx.lineTo(g.rx - 5, g.ry + 5); ctx.stroke(); }
         if (g.x != null) { ctx.beginPath(); ctx.arc(g.x, g.y, 2.5, 0, TAU); ctx.fill(); }
@@ -282,7 +282,7 @@
       });
       ctx.globalAlpha = 1;
       const ws = window.GazeWS && GazeWS.url ? `  ws ${GazeWS.status}` : "";
-      ctx.fillText(`input ${Tracking.isExternal() ? "gaze" : "mouse"}${ws}  players ${Tracking.players()}`, 12, 18 + info.length * 14);
+      ctx.fillText(`input ${BoardTracking.isExternal() ? "gaze" : "mouse"}${ws}  players ${BoardTracking.players()}`, 12, 18 + info.length * 14);
       ctx.restore();
     }
 

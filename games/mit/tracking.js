@@ -1,17 +1,22 @@
 // Input layer: where everyone is looking. The game never reads the mouse or
 // a tracker directly — only the players this file hands it.
 //
+// PetrifEye: Bernat's shared/tracking.js (Gazeboard, 25 Nov 2026), renamed
+// from window.Tracking to window.BoardTracking because MEDUSA's page already
+// has a Tracking (shared/tracking.js). games/medusa-mit.js feeds it the Neon
+// bridges' samples through BoardTracking.gaze().
+//
 // ── Plugging in eye tracking (glasses) ──────────────────────────────────
 // Send every gaze sample you get, for each person, as it arrives (any rate):
 //
-//   Tracking.gaze(id, x, y)                         // pixels, origin top-left
-//   Tracking.gaze(id, x, y, { confidence: 0.93 })   // 0…1, low ones are dropped
+//   BoardTracking.gaze(id, x, y)                         // pixels, origin top-left
+//   BoardTracking.gaze(id, x, y, { confidence: 0.93 })   // 0…1, low ones are dropped
 //
 // `id` is anything that stays the same for one person (e.g. the glasses'
 // serial). Glasses usually give gaze *normalized to the screen* (0…1); say so
-// once:  Tracking.configure({ coords: "normalized", flipY: true })   (flipY when
+// once:  BoardTracking.configure({ coords: "normalized", flipY: true })   (flipY when
 // their y points up, e.g. Pupil Labs surfaces). Stop sending for a person
-// (or call Tracking.lost(id)) when you lose them: after T.STALE s without a
+// (or call BoardTracking.lost(id)) when you lose them: after T.STALE s without a
 // sample they count as unseen, after T.LEAVE s they've left. Samples are
 // lightly smoothed (One Euro filter, T.SMOOTH_*). See INTEGRATION.md.
 // The old call still works: setExternalPointers([{ id?, x, y }, …]) each frame.
@@ -38,7 +43,7 @@
     SMOOTH_MIN_CUTOFF: 1.5,  // Hz: One Euro filter — lower = steadier when the gaze rests…
     SMOOTH_BETA: 0.01,       // …higher = less lag when it jumps (saccades). 0 cutoff = no smoothing
   };
-  const cfg = { coords: "px", flipY: false };   // Tracking.configure()
+  const cfg = { coords: "px", flipY: false };   // BoardTracking.configure()
 
   const state = {
     mode: "mouse", // "mouse" | "external"
@@ -134,7 +139,7 @@
     return out;
   }
 
-  window.Tracking = {
+  window.BoardTracking = {
     T,
     // Call once per frame.
     update() {

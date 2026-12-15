@@ -158,6 +158,18 @@
   .psu-ico-line { width:22px; height:12px; flex:none; background:no-repeat center / contain
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 12'%3E%3Cpath d='M1 6Q11 -3 21 6Q11 15 1 6Z' fill='none' stroke='%23fff' stroke-width='1.2'/%3E%3Ccircle cx='11' cy='6' r='3' fill='none' stroke='%23fff' stroke-width='1.2'/%3E%3Ccircle cx='11' cy='6' r='.9' fill='%23fff'/%3E%3C/svg%3E"); }
 
+  /* MIT's icon: Gazeboard's board, a frame with a stone falling in. */
+  .psu-ico-mit { width:16px; height:14px; flex:none; box-sizing:border-box; position:relative;
+                 border:1.2px solid #fff; border-top:none; }
+  .psu-ico-mit::after { content:""; position:absolute; left:4px; top:2px; width:5px; height:5px;
+                        border-radius:50%; background:#fff; }
+
+  /* The MIT look (games/medusa-mit.js): Bernat's board on its own canvas,
+     under the tags (1101), the gear (1150) and the boot card (1200). MEDUSA's
+     p5 canvas and scoreboard step aside; his board draws its own progress. */
+  .mit-board { position:fixed; inset:0; width:100vw; height:100vh; display:block; cursor:none; z-index:1; }
+  .look-mit canvas.p5Canvas, .look-mit .mp-panel { display:none !important; }
+
   /* The line look (games/medusa-line.js): the scoreboard drawn in line too,
      each player's mark the shape of their gaze mark on screen (P1 a circle,
      P2 a square) in their colour. No fur under the drawing, so no fur switch. */
@@ -268,6 +280,7 @@
 <script src="../shared/gaze/target-calibration.js"></script>
 <script src="../shared/gaze/session-setup.js"></script>
 <script src="../shared/gaze/data-collection.js"></script>
+<script src="medusa-mit.js"></script>
 
 <script>
 // Presentation. Read by sketch.js when it loads (below), so it must be set
@@ -333,6 +346,7 @@ window.PetrifEyeRules = {
 
 const MODE_QUESTION = {
   key: "mode",
+  when: (a) => a.look !== "mit",
   eyebrow: "game",
   question: "How do the eyes turn to stone?",
   options: [
@@ -361,14 +375,29 @@ const LOOK_QUESTION = {
       desc: "Lit eyeballs drifting over the fur; a petrified eye becomes a photo of stone. MEDUSA as it has always looked." },
     { value: "line", name: "Line", icon: "line",
       desc: "White line drawing on black: almond eyes that blink and watch you, an iris that fills white as you stare, and rough outlined stones." },
+    { value: "mit", name: "MIT", icon: "mit",
+      desc: "Bernat's Gazeboard: three rooms (medusa, path, lodestone) with falling stones. Play alone; a second person who looks for a second joins, and each room gets its team move." },
   ],
-  note: "Only the <b>look</b> changes. Both play the same game: the same eyes, movement, dwell, " +
-        "gaze assist, cooperative marks, scores and recordings. In <b>line</b>, P1's gaze is a circle and P2's a square.",
+  note: "<b>Classic</b> and <b>line</b> play the same game: the same eyes, movement, dwell, " +
+        "gaze assist, cooperative marks, scores and recordings. In <b>line</b>, P1's gaze is a circle and P2's a square. " +
+        "<b>MIT</b> is Bernat's game, with his rules: players join and leave by looking (no game-mode question), " +
+        "two players get hold &amp; strike, the rope and one big magnet. Stare at the dice above the board to change room.",
 };
 
 function setLook(look) {
-  window.PetrifEyeShow.look = look === "line" ? "line" : "classic";
+  window.PetrifEyeShow.look = { line: "line", mit: "mit" }[look] || "classic";
+  document.getElementById("mpBootSub").textContent = bootSubtitle();
+  if (isMit()) MedusaMIT.load();
 }
+
+function bootSubtitle() {
+  if (isMit()) return "MIT · Gazeboard's three rooms, alone or together";
+  return "with second screen analysis" +
+    { compete: "", coop: " · cooperative, look together", hold: " · cooperative, hold & strike" }[gameMode];
+}
+
+// MIT runs Bernat's own engine (games/medusa-mit.js): his keys, not ours.
+function isMit() { return window.PetrifEyeShow.look === "mit"; }
 
 function setMode(mode) {
   gameMode = mode === "coop" || mode === "hold" ? mode : "compete";
@@ -376,8 +405,7 @@ function setMode(mode) {
   window.PetrifEyeRules.lookersNeeded = gameMode === "coop" ? 2 : 1;
   window.PetrifEyeRules.holdStrike = gameMode === "hold";
   document.body.classList.toggle("mode-hold", gameMode === "hold");
-  document.getElementById("mpBootSub").textContent = "with second screen analysis" +
-    { compete: "", coop: " · cooperative, look together", hold: " · cooperative, hold & strike" }[gameMode];
+  document.getElementById("mpBootSub").textContent = bootSubtitle();
   if (started) renderPanel(lastList);
   else renderBootState(lastList);
   if (window.MedusaAnalysis) MedusaAnalysis.broadcastSnapshot();
@@ -649,6 +677,7 @@ document.getElementById("select-profile").onchange = (e) => {
 };
 
 window.addEventListener("keydown", (e) => {
+  if (isMit()) return;
   if (e.key === "g" || e.key === "G") setTargetVisible(!window.PetrifEyeShow.pointerMarker);
   if (e.key === "a" || e.key === "A") setAssist(!GazeAssist.isEnabled());
   if (e.key === "m" || e.key === "M") setMarkers(!(window.Markers && Markers.shown));
@@ -727,7 +756,15 @@ function start(sim) {
   // where the bindings are not discoverable. With glasses on there is
   // nothing to learn — you look at a blob — so it would be pure clutter over
   // the work. It is still reachable with h.
-  if (sim && window.ControlsHint) {
+  if (sim && window.ControlsHint && isMit()) {
+    ControlsHint.show(
+      [{ keys: "mouse", does: "P1" }, { keys: "WASD / arrows", does: "P2 joins and moves" },
+       { keys: "p", does: "P2 leaves" }, { keys: "1–3", does: "room" },
+       { keys: "r", does: "restart room" }, { keys: "n", does: "finish room" },
+       { keys: "i", does: "gaze debug" }, { keys: "m", does: "sound" }, { keys: "space", does: "pause" }],
+      "medusa · MIT", { footer: false }
+    );
+  } else if (sim && window.ControlsHint) {
     ControlsHint.show(
       [{ keys: "mouse", does: "P1" }, { keys: "arrows", does: "P2" },
        { keys: "g", does: "gaze target on/off" },
@@ -762,6 +799,7 @@ document.getElementById("mpSim").onclick = () => start(true);
 
 renderBootCmd();
 GazeAggregator.init({ players: PLAYERS });
+MedusaMIT.connect();
 
 // The start-up questions (classic or line look; competitive or one of the two
 // cooperative modes; AprilTags or the purple frame; collect data or not), as
@@ -774,7 +812,8 @@ DataCollection.init({
   playerOf: (pid) => byPointer[pid] || null,
   extra: () => ({
     appearance: window.PetrifEyeShow.look || "classic",
-    mode: { compete: "competitive", coop: "cooperative", hold: "cooperative-hold-and-strike" }[gameMode],
+    mode: isMit() ? "mit-rooms"
+      : { compete: "competitive", coop: "cooperative", hold: "cooperative-hold-and-strike" }[gameMode],
     scores: { ...scores },
     ...(coop ? { together: teamScore } : {}),
   }),
@@ -785,6 +824,9 @@ DataCollection.init({
 SessionSetup.ask({ app: "medusa", questions: [LOOK_QUESTION, MODE_QUESTION] }).then((c) => {
   setLook(c.look);
   setMode(c.mode);
+  // ?sim skips straight into mouse+arrows, matching ?mouse elsewhere. After
+  // the answers (at once under ?sim), so it starts the look that was chosen.
+  if (new URLSearchParams(location.search).has("sim")) start(true);
 });
 
 // Draw the tags DURING the boot card, not after starting. Each player's
@@ -792,9 +834,6 @@ SessionSetup.ask({ app: "medusa", questions: [LOOK_QUESTION, MODE_QUESTION] }).t
 // card doubles as the framing step: look at the screen, watch your own
 // marker count climb to 4/4, then start.
 if (window.Markers) Markers.show();
-
-// ?sim skips straight into mouse+arrows, matching ?mouse elsewhere.
-if (new URLSearchParams(location.search).has("sim")) start(true);
 </script>
 
 <script src="medusa-line.js"></script>

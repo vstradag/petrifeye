@@ -82,7 +82,7 @@
     }
   }
 
-  // Per frame. `pointers` is Tracking.getPointers(); `clamp` keeps a position inside the frame.
+  // Per frame. `pointers` is BoardTracking.getPointers(); `clamp` keeps a position inside the frame.
   function update(elements, pointers, dt, clamp) {
     const seen = new Set();
     for (const p of pointers) {

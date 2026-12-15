@@ -12,6 +12,8 @@
 // becomes p1) nothing changes.
 (function () {
   const { Bodies, Body, Composite } = Matter;
+  // PetrifEye: the textures sit beside this file, wherever the page is.
+  const HERE = document.currentScript ? new URL(".", document.currentScript.src).href : "";
 
   const E = {
     SIZE: [20, 46],       // eye radius range, px (× s): mostly small, a few big
@@ -125,7 +127,7 @@
 
 
   // ---- Stone textures: photo images, clipped inside each stone's outline ----
-  const TEX = Array.from({ length: 7 }, (_, i) => { const im = new Image(); im.src = `textures/stone_${i + 1}.jpg`; return im; });
+  const TEX = Array.from({ length: 7 }, (_, i) => { const im = new Image(); im.src = `${HERE}textures/stone_${i + 1}.jpg`; return im; });
 
   // Each stone: which image, and which part of it.
   const texLook = () => ({ img: Math.floor(Math.random() * TEX.length), ox: rnd(0.3, 0.6), oy: rnd(0.4, 0.6), sc: rnd(0.9, 1.5) });

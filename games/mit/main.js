@@ -58,7 +58,10 @@
 
   function layoutFrame() {
     const W = window.innerWidth, H = window.innerHeight;
-    const x0 = W * 0.09, x1 = W * 0.92, y0 = H * 0.135, y1 = H * 0.87;
+    // PetrifEye: the board sits between the AprilTags in the screen corners,
+    // so neither covers the other (games/medusa-mit.js, tagClearance).
+    const clear = window.MedusaMIT ? MedusaMIT.tagClearance() : 0;
+    const x0 = Math.max(W * 0.09, clear), x1 = Math.min(W * 0.92, W - clear), y0 = H * 0.135, y1 = H * 0.87;
     return { x0, x1, y0, y1, w: x1 - x0, h: y1 - y0 };
   }
 
@@ -593,8 +596,8 @@
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     try {
-      const pointers = Tracking.update();
-      players(Tracking.events(), dt);
+      const pointers = BoardTracking.update();
+      players(BoardTracking.events(), dt);
       tick(dt, pointers);
     } catch (e) {
       if (frameError++ < 3) console.error("frame skipped:", e);
@@ -614,7 +617,7 @@
     }
     for (const c of cues) c.t += dt / CUE_TIME;
     cues = cues.filter((c) => c.t < 1);
-    idleT = Tracking.players() ? 0 : idleT + dt;
+    idleT = BoardTracking.players() ? 0 : idleT + dt;
     if (idleT > IDLE_RESET && !idleDone) { idleDone = true; Grab.reset(); goTo(0); }
   }
 
@@ -630,17 +633,17 @@
       if (active.state === "play" && active.def.grab !== false) Grab.update(active.grabbables, pointers, dt, clampToFrame);
       // Multiplayer opens a second hole; back to single player closes it.
       if (active.holeX != null && active.state === "play") {
-        const want = Tracking.players() >= 2 ? 2 : 1;
+        const want = BoardTracking.players() >= 2 ? 2 : 1;
         if (want !== active.holes.length) setHoles(active, want);
       }
-      active.team = Math.max(Tracking.players(), pointers.length) >= 2;   // two players: the team moves switch on
+      active.team = Math.max(BoardTracking.players(), pointers.length) >= 2;   // two players: the team moves switch on
       stepRoom(active, dt, pointers, true);
       views.push({ room: active, dy: 0 });
     }
     updateSwitching(pointers, dt);
 
     Render.draw(ctx, {
-      views, active, pointers, cues, players: Tracking.players(), debug, roomIndex, roomCount: ROOMS.length,
+      views, active, pointers, cues, players: BoardTracking.players(), debug, roomIndex, roomCount: ROOMS.length,
       dice: { ...diceBox(), face: dice.face, t: dice.t / STARE_DWELL, rolling: dice.rolling > 0 },
       arrows: arrows.map((a) => ({ ...arrowBox(a.dir), dir: a.dir, t: a.t / STARE_DWELL })),
     });
@@ -652,7 +655,7 @@
     if (k === "r") goTo(roomIndex);
     if (k === "n" && !slide) endRoom(active, null, 0);
     if (k === "i") debug = !debug;
-    if (k === "p") Tracking.toggleDuo();
+    if (k === "p") BoardTracking.toggleDuo();
     if (k === "m") Sound.toggle();
     if (k >= "1" && k <= String(Math.min(9, ROOMS.length))) goTo(Number(k) - 1);
     if (k === "0" && ROOMS.length >= 10) goTo(9);

@@ -1,9 +1,11 @@
 // Settings: tuning values saved by the /config page (settings.json, next to
 // this file) applied over the defaults written in the code. Each value has a
-// path: "Eyes.E.STARE_PAD", "Powers.W.ROPE_LEN", "Tracking.T.JOIN", or
+// path: "Eyes.E.STARE_PAD", "Powers.W.ROPE_LEN", "BoardTracking.T.JOIN", or
 // "ROOMS.medusa.spare" (a room by name). Most are read live, so a change
 // applies at once; room values apply from the next room.
 (function () {
+  // PetrifEye: settings.json sits beside this file, wherever the page is.
+  const HERE = document.currentScript ? new URL(".", document.currentScript.src).href : "";
   const defaults = {};   // path → the code's own value, kept the first time it's changed
 
   function find(path) {
@@ -26,7 +28,7 @@
     saved: {},             // what settings.json held at load
   };
 
-  Settings.ready = fetch("settings.json?v=" + Date.now())
+  Settings.ready = fetch(HERE + "settings.json?v=" + Date.now())
     .then((r) => (r.ok ? r.json() : {}))
     .catch(() => ({}))
     .then((saved) => {
