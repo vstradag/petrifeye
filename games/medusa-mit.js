@@ -17,6 +17,9 @@
 //   tagClearance()  how far the board stays from the side edges, so it sits
 //                   between the AprilTags in the corners (games/mit/main.js,
 //                   layoutFrame).
+//   step(dt)        once a frame: MEDUSA's auto-calibration learns each
+//                   wearer's offset from his eyes (see learn), and connect()
+//                   shifts every sample by it before his layer sees it.
 //
 // With the mouse stand-in (?sim) the aggregator is silent and his own mouse
 // and keys play: mouse = P1, WASD or arrows bring in P2, p sends them away.
@@ -34,8 +37,37 @@
 
   function connect() {
     GazeAggregator.onGaze((id, x, y) => {
-      if (window.BoardTracking) BoardTracking.gaze(id, x, y);
+      if (!window.BoardTracking) return;
+      const p = window.GazeAutoCalibrate ? GazeAutoCalibrate.apply([{ id, x, y }])[0] : { x, y };
+      BoardTracking.gaze(id, p.x, p.y);
     });
+  }
+
+  // MEDUSA's auto-calibration (shared/gaze/auto-calibrate.js), on his eyes.
+  // Glasses read a little off in one direction, differently for each wearer.
+  // When a wearer's gaze settles near exactly one live eye, the gap teaches
+  // their offset. Same module, gates and settings toggle as the other looks;
+  // the stand-in's mouse and keys are never corrected.
+  const CAPTURE_RADIUS = 170;   // px: gaze this near an eye may be on it (MEDUSA's gaze assist)
+  let arbiter = null;
+
+  function eyesOnBoard() {
+    const room = window.gazeboard && gazeboard.room;
+    if (!room) return [];
+    return room.shapes
+      .filter((b) => b.plugin.eye && !b.plugin.stone && !b.plugin.exited)
+      .map((b) => ({ id: b.id, x: b.position.x, y: b.position.y, radius: b.plugin.eye.r }));
+  }
+
+  // As sketch.js does: correct first, let the arbiter pick the eye each
+  // wearer attends, then learn from the corrected position it judged.
+  function learn(pointers, dt) {
+    if (!window.GazeAutoCalibrate || !window.AttentionArbiter) return;
+    arbiter = arbiter || new AttentionArbiter({ captureRadius: CAPTURE_RADIUS });
+    const eyes = eyesOnBoard();
+    const aimed = GazeAutoCalibrate.apply(pointers);
+    const focus = arbiter.resolve(aimed, eyes);
+    GazeAutoCalibrate.observe(aimed, focus, eyes, (t) => arbiter.reach(t), dt);
   }
 
   function tagClearance() {
@@ -53,11 +85,21 @@
     });
   }
 
-  // MEDUSA's data collection reads Tracking.getPointers() every frame and
-  // counts on the game to update Tracking; with the sketch still, this does.
+  // Once a frame, beside his game loop. MEDUSA's data collection reads
+  // Tracking.getPointers() every frame and counts on the game to update
+  // Tracking; with the sketch still, this does.
+  function step(dt) {
+    learn(Tracking.update(), dt);
+  }
+
   function keepTrackingFresh() {
-    const step = () => { Tracking.update(); requestAnimationFrame(step); };
-    requestAnimationFrame(step);
+    let last = performance.now();
+    const frame = (now) => {
+      step(Math.min(0.1, (now - last) / 1000));
+      last = now;
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
   }
 
   // His board is laid out when a room starts (and on resize). Tags shown,
@@ -85,5 +127,5 @@
     return loading;
   }
 
-  window.MedusaMIT = { connect, load, tagClearance };
+  window.MedusaMIT = { connect, load, step, tagClearance };
 })();

@@ -2,7 +2,9 @@
 // input layer (games/mit/tracking.js) decides who is a player: seen for 1 s
 // joins, unseen for 3 s leaves, two players switch the team moves on. These
 // tests feed it through the real aggregator (fake bridge sockets) and the
-// real hook (games/medusa-mit.js), on a virtual clock.
+// real hook (games/medusa-mit.js), on a virtual clock. MEDUSA's
+// auto-calibration (shared/gaze/auto-calibrate.js) learns each wearer's
+// offset from the room's eyes, as it does from MEDUSA's own.
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -10,7 +12,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
-function world() {
+// eyes: [{ x, y, r }] for the room on the board (his bodies: position, plugin.eye.r).
+function world({ eyes = [] } = {}) {
   let now = 1000;
   const timers = [];
   const sockets = [];
@@ -33,7 +36,9 @@ function world() {
   };
   ctx.window = ctx;
   vm.createContext(ctx);
-  for (const f of ["shared/tracking.js", "shared/gaze/gaze-aggregator.js", "games/mit/tracking.js", "games/medusa-mit.js"]) {
+  ctx.gazeboard = { room: { shapes: eyes.map((e, i) => ({ id: i + 1, position: { x: e.x, y: e.y }, plugin: { eye: { r: e.r } } })) } };
+  for (const f of ["shared/tracking.js", "shared/attention.js", "shared/gaze/auto-calibrate.js",
+                   "shared/gaze/gaze-aggregator.js", "games/mit/tracking.js", "games/medusa-mit.js"]) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, "../..", f), "utf8"), ctx, { filename: f });
   }
   ctx.GazeAggregator.init({ players: [{ id: 0, label: "P1", port: 8443 }, { id: 1, label: "P2", port: 8444 }] });
@@ -50,11 +55,13 @@ function world() {
         for (const i of [0, 1]) if (on(i)) send(i, { ...where[i], ...(extra[i] || {}) });
         for (const t of timers) while (t.next <= now) { t.fn(); t.next += t.ms; }
       }
-      ctx.BoardTracking.update();
+      ctx.MedusaMIT.step(1 / 60);     // our per-frame loop in the page
+      ctx.BoardTracking.update();     // his game loop
     }
     return ctx.BoardTracking.getPointers();
   }
-  return { run, ctx, board: ctx.BoardTracking, aggregator: ctx.GazeAggregator };
+  const look = (i, x, y) => { where[i] = { x, y }; };
+  return { run, look, ctx, board: ctx.BoardTracking, aggregator: ctx.GazeAggregator };
 }
 
 test("two pairs of glasses become two players after a second, which switches the team moves on", () => {
@@ -109,4 +116,44 @@ test("while the mouse stand-in drives (sim), the bridges do not reach the board"
   w.run(1500, () => true);
   assert.equal(w.board.players(), 0);
   assert.equal(w.board.isExternal(), false, "the board stays on its own mouse and keys");
+});
+
+// Auto-calibration: a wearer whose glasses read 60 px right of where they look.
+const EYE = { x: 700, y: 500, r: 30 };
+
+test("looking at an eye through a 60 px bias, the board learns the bias and sees them on the eye", () => {
+  const w = world({ eyes: [EYE] });
+  w.look(0, EYE.x + 60, EYE.y);
+  const ptrs = w.run(5000, (i) => i === 0);
+  assert.equal(ptrs.length, 1);
+  assert.ok(Math.abs(ptrs[0].x - EYE.x) < 6, `board sees x=${ptrs[0].x.toFixed(1)}, eye at ${EYE.x}`);
+  const o = w.ctx.GazeAutoCalibrate.offsetFor("player-0");
+  assert.ok(o && o.active && Math.abs(o.x + 60) < 6, JSON.stringify(o));
+});
+
+test("with auto-calibration off (settings), the board sees the raw gaze", () => {
+  const w = world({ eyes: [EYE] });
+  w.ctx.GazeAutoCalibrate.setEnabled(false);
+  w.look(0, EYE.x + 60, EYE.y);
+  const ptrs = w.run(5000, (i) => i === 0);
+  assert.ok(Math.abs(ptrs[0].x - (EYE.x + 60)) < 1, `x=${ptrs[0].x}`);
+});
+
+test("gaze far from every eye teaches nothing", () => {
+  const w = world({ eyes: [EYE] });
+  w.look(0, EYE.x + 400, EYE.y);
+  const ptrs = w.run(5000, (i) => i === 0);
+  assert.ok(Math.abs(ptrs[0].x - (EYE.x + 400)) < 1, `x=${ptrs[0].x}`);
+});
+
+test("each wearer keeps their own offset", () => {
+  const other = { x: 300, y: 250, r: 30 };
+  const w = world({ eyes: [EYE, other] });
+  w.look(0, EYE.x + 60, EYE.y);
+  w.look(1, other.x, other.y - 40);
+  w.run(5000, () => true);
+  const a = w.ctx.GazeAutoCalibrate.offsetFor("player-0");
+  const b = w.ctx.GazeAutoCalibrate.offsetFor("player-1");
+  assert.ok(Math.abs(a.x + 60) < 6 && Math.abs(a.y) < 6, JSON.stringify(a));
+  assert.ok(Math.abs(b.x) < 6 && Math.abs(b.y - 40) < 6, JSON.stringify(b));
 });
