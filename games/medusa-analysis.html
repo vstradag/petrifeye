@@ -146,6 +146,7 @@
                      justify-content:center; font-family:var(--gaze-mono);
                      font-size:13px; color:#ffd9d9; }
   .ma-row { display:flex; gap:6px; margin-bottom:12px; padding-bottom:10px; border-bottom:1px solid #2a2c33; }
+  .mp-fit-row { display:flex; margin:4px 0 10px; }
   .ma-mini { flex:1; font-family:var(--gaze-mono); font-size:10px; letter-spacing:.06em; color:#d9d7d3;
              background:#14161c; border:1px solid #2f3139; padding:7px 4px; cursor:pointer; }
   .ma-mini:hover { border-color:var(--gaze-red); color:#fff; }
@@ -278,8 +279,11 @@
   </label>
   <label title="Smaller frees screen space but shortens detection range — the tag must still span ~25-30px in the scene camera. On a big screen it can go much smaller than on a laptop.">
     <div class="tuning-row"><span>marker size</span><span id="tv-marker">300px</span></div>
-    <input type="range" id="slider-marker" min="80" max="600" value="300" step="10" />
+    <input type="range" id="slider-marker" min="60" max="600" value="300" step="10" />
   </label>
+  <div class="mp-fit-row" title="Start the tags at 60px and grow them until every pair of glasses sees all four: the smallest size that works. Runs by itself at start; again here for glasses put on late.">
+    <button class="ma-mini" id="maFitTags" type="button">fit tags: smallest that works</button>
+  </div>
   <label>
     <div class="tuning-row"><span>feel like</span><span id="tv-profile">auto</span></div>
     <select id="select-profile">
@@ -304,6 +308,7 @@
 <script src="../shared/gaze/gaze-aggregator.js"></script>
 <script src="../shared/controls-hint.js"></script>
 <script src="../shared/gaze/target-calibration.js"></script>
+<script src="../shared/gaze/tag-sizer.js"></script>
 <script src="../shared/gaze/session-setup.js"></script>
 <script src="../shared/gaze/data-collection.js"></script>
 <script src="medusa-mit.js"></script>
@@ -555,7 +560,7 @@ function renderBootState(list) {
       // count yet, say what the bridge itself says ("waiting for scene
       // frames") instead of a generic line that hid a stuck camera stream.
       txt = m != null
-        ? `${m}/4 markers — ${m >= 3 ? "nearly there, hold still" : "normal before start: the tags appear once the game starts"}`
+        ? `${m}/4 markers — ${m >= 3 ? "nearly there, hold still" : "normal before start: once the game starts the tags appear small and grow until every pair of glasses sees all four"}`
         : (p.detail || "connected");
     } else {
       cls = p.state === "offline" ? "err" : "warn";
@@ -671,12 +676,42 @@ document.getElementById("toggle-markers").onchange = (e) => setMarkers(e.target.
 const markerSlider = document.getElementById("slider-marker");
 const markerReadout = document.getElementById("tv-marker");
 
+const FIT_NOTE = { growing: " · growing", fitted: " · fitted", unseen: " · not seen" };
+
 function showMarkerSize(px) {
-  markerReadout.textContent = `${px}px`;
+  markerReadout.textContent = `${px}px${FIT_NOTE[tagSizer.state] || ""}`;
   if (Number(markerSlider.value) !== px) markerSlider.value = px;
 }
 
+// The tags at the smallest size that works (shared/gaze/tag-sizer.js): from
+// 60px they grow until every pair of glasses streaming sees all four. Run
+// when play starts with the tags, since the start card covers them before,
+// and again from the gear for glasses put on late.
+const tagSizer = new TagSizer();
+let tagSizerTimer = null;
+
+function fitTags() {
+  if (!window.Markers || !Markers.tagsDrawn) return;
+  clearInterval(tagSizerTimer);
+  GazeAggregator.setMarkerSize(tagSizer.start());
+  showMarkerSize(Markers.size);
+  let last = performance.now();
+  tagSizerTimer = setInterval(() => {
+    const now = performance.now(), dt = (now - last) / 1000;
+    last = now;
+    const size = tagSizer.update(dt, GazeAggregator.players());
+    if (size) GazeAggregator.setMarkerSize(size);
+    showMarkerSize(Markers.size);
+    if (tagSizer.state !== "growing") clearInterval(tagSizerTimer);
+  }, 100);
+}
+
+document.getElementById("maFitTags").onclick = fitTags;
+
 markerSlider.oninput = (e) => {
+  // A size set by hand ends a search.
+  clearInterval(tagSizerTimer);
+  tagSizer.stop();
   const applied = GazeAggregator.setMarkerSize(Number(e.target.value));
   if (applied) showMarkerSize(applied);
 };
@@ -776,6 +811,8 @@ function start(sim) {
     });
     // No cameras involved — the tags are just clutter over the piece.
     if (window.Markers) Markers.hide();
+  } else {
+    fitTags();
   }
   // Markers are already showing from load in the live path; the scene
   // cameras must keep seeing them for the whole session, so nothing to do.
