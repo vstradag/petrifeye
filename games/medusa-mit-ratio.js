@@ -97,7 +97,7 @@
     const win = document.createElement("button");
     win.className = "ma-mini";
     win.textContent = "window";
-    win.title = "the window's own shape: the board fills it, as in Bernat's page";
+    win.title = "the window's own shape: the board fills it";
     win.onclick = () => set({ w: Math.round(window.innerWidth / window.innerHeight * 100) / 10, h: 10 });
     presets.appendChild(win);
     const sw = slider("width", "w"), sh = slider("height", "h");

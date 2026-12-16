@@ -388,10 +388,9 @@ const MODE_QUESTION = {
     { value: "hold", name: "<span>Cooperative<br>hold &amp; strike</span>", icon: "hold",
       desc: "P2's gaze holds the eyes near it still. P1 stares at a held eye to turn it to stone. One shared score." },
   ],
-  note: "Both <b>cooperative</b> modes need both players and keep one shared score. " +
-        "<b>Look together</b>: both stare at one eye for the dwell time (settings, <b>s</b>); one alone only marks it. " +
-        "<b>Hold &amp; strike</b>, after the medusa room of Bernat's Gazeboard: only an eye P2 is holding can be " +
-        "petrified, and only by P1. The hold radius is in settings.",
+  note: "Both <b>cooperative</b> modes need two players. " +
+        "<b>Look together</b>: one player alone only marks an eye. " +
+        "<b>Hold &amp; strike</b>: only P1 can petrify, and only an eye P2 is holding.",
 };
 
 // ----------------------------------------------------------- appearance
@@ -403,16 +402,16 @@ const LOOK_QUESTION = {
   question: "How should MEDUSA look?",
   options: [
     { value: "classic", name: "Classic", icon: "classic",
-      desc: "Lit eyeballs drifting over the fur; a petrified eye becomes a photo of stone. MEDUSA as it has always looked." },
+      desc: "Lit eyeballs drifting over the fur; a petrified eye becomes a photo of stone." },
     { value: "line", name: "Line", icon: "line",
       desc: "White line drawing on black: almond eyes that blink and watch you, an iris that fills white as you stare, and rough outlined stones." },
     { value: "mit", name: "MIT", icon: "mit",
-      desc: "Bernat's Gazeboard: three rooms (medusa, path, lodestone) with falling stones. Play alone; a second person who looks for a second joins, and each room gets its team move." },
+      desc: "Three rooms of falling stones. Play alone, or with a second player who joins by looking for a second." },
   ],
-  note: "<b>Classic</b> and <b>line</b> play the same game: the same eyes, movement, dwell, " +
-        "gaze assist, cooperative marks, scores and recordings. In <b>line</b>, P1's gaze is a circle and P2's a square. " +
-        "<b>MIT</b> is Bernat's game, with his rules: players join and leave by looking (no game-mode question), " +
-        "two players get hold &amp; strike, the rope and one big magnet. Stare at the dice above the board to change room.",
+  note: "<b>Classic</b> and <b>line</b> play the same game; only the look differs. " +
+        "In <b>line</b>, P1's gaze is a circle and P2's a square. " +
+        "In <b>MIT</b>, players join and leave by looking, and two players get a move together in each room. " +
+        "Stare at the dice above the board to change room.",
 };
 
 function setLook(look) {
@@ -422,7 +421,7 @@ function setLook(look) {
 }
 
 function bootSubtitle() {
-  if (isMit()) return "MIT · Gazeboard's three rooms, alone or together";
+  if (isMit()) return "MIT · three rooms, alone or together";
   return "with second screen analysis" +
     { compete: "", coop: " · cooperative, look together", hold: " · cooperative, hold & strike" }[gameMode];
 }
