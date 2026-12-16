@@ -281,7 +281,7 @@
     <div class="tuning-row"><span>marker size</span><span id="tv-marker">300px</span></div>
     <input type="range" id="slider-marker" min="60" max="600" value="300" step="10" />
   </label>
-  <div class="mp-fit-row" title="Start the tags at 60px and grow them until every pair of glasses sees all four, then one step more as a margin. Runs by itself at start; again here for glasses put on late.">
+  <div class="mp-fit-row" title="Start the tags at 60px and grow them until one pair of glasses sees all four, then one step more as a margin, never past the size they had at load. Runs by itself at start; again here for glasses put on late.">
     <button class="ma-mini" id="maFitTags" type="button">fit tags: smallest that works</button>
   </div>
   <label>
@@ -560,7 +560,7 @@ function renderBootState(list) {
       // count yet, say what the bridge itself says ("waiting for scene
       // frames") instead of a generic line that hid a stuck camera stream.
       txt = m != null
-        ? `${m}/4 markers — ${m >= 3 ? "nearly there, hold still" : "normal before start: once the game starts the tags appear small and grow until every pair of glasses sees all four"}`
+        ? `${m}/4 markers — ${m >= 3 ? "nearly there, hold still" : "normal before start: once the game starts the tags appear small and grow until one pair of glasses sees all four"}`
         : (p.detail || "connected");
     } else {
       cls = p.state === "offline" ? "err" : "warn";
@@ -684,15 +684,19 @@ function showMarkerSize(px) {
 }
 
 // The tags just above the smallest size that works (shared/gaze/tag-sizer.js):
-// from 60px they grow until every pair of glasses streaming sees all four,
-// then one step more as a margin. Run
-// when play starts with the tags, since the start card covers them before,
-// and again from the gear for glasses put on late.
-const tagSizer = new TagSizer();
+// from 60px they grow until one pair of glasses streaming sees all four,
+// then one step more as a margin, never past the size they had at load
+// (the bridge's, known to work). Run when play starts with the tags, since
+// the start card covers them before, and again from the gear for glasses
+// put on late.
+let tagSizer = new TagSizer();
 let tagSizerTimer = null;
+let tagCeiling = 0;   // the size at the first fit: the bridge's, before any search
 
 function fitTags() {
   if (!window.Markers || !Markers.tagsDrawn) return;
+  tagCeiling = tagCeiling || Markers.size;
+  tagSizer = new TagSizer({ max: tagCeiling });
   clearInterval(tagSizerTimer);
   GazeAggregator.setMarkerSize(tagSizer.start());
   showMarkerSize(Markers.size);

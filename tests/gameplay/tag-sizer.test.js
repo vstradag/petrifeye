@@ -1,6 +1,6 @@
-// The AprilTags start small and grow until every pair of glasses sees all
+// The AprilTags start small and grow until one pair of glasses sees all
 // four, then one step more as a margin, so they end just above the smallest
-// size that works (shared/gaze/tag-sizer.js).
+// size that works. They never pass the default size (shared/gaze/tag-sizer.js).
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -38,7 +38,7 @@ test("starts at the bridge's 60 px floor and grows by a fifth every 1.5 s while 
   assert.deepEqual([...run(s, 4.6, () => [neon(0)])], [72, 86, 104]);
 });
 
-test("stops one step above the first size every pair of glasses sees steadily", () => {
+test("stops one step above the first size a pair of glasses sees steadily", () => {
   const s = sizer();
   s.start();
   const asked = run(s, 30, (size) => [neon(size >= 150 ? 4 : size >= 120 ? 2 : 0)]);
@@ -47,20 +47,27 @@ test("stops one step above the first size every pair of glasses sees steadily", 
   assert.equal(asked[asked.length - 1], 215, "the margin size is asked for, so the bridges hear it");
 });
 
-test("the margin never goes past 600 px", () => {
+test("the margin never goes past the default 300 px", () => {
   const s = sizer();
   s.start();
-  run(s, 60, (size) => [neon(size >= 600 ? 4 : 0)]);
+  run(s, 60, (size) => [neon(size >= 260 ? 4 : 0)]);
   assert.equal(s.state, "fitted");
-  assert.equal(s.size, 600);
+  assert.equal(s.size, 300);   // seen first at 268; the margin would be 322
 });
 
-test("two players: it grows until both see all four", () => {
+test("two players: one seeing all four is enough", () => {
   const s = sizer();
   s.start();
-  run(s, 30, (size) => [neon(size >= 100 ? 4 : 0), neon(size >= 140 ? 4 : 1)]);
+  run(s, 30, (size) => [neon(size >= 140 ? 4 : 1), neon(size >= 100 ? 4 : 0)]);
   assert.equal(s.state, "fitted");
-  assert.equal(s.size, 179);   // both from 149, plus the margin
+  assert.equal(s.size, 124);   // the second sees from 104, plus the margin
+});
+
+test("the ceiling is the size the tags had before, when that was given", () => {
+  const s = sizer({ max: 250 });
+  s.start();
+  run(s, 60, () => [neon(0)]);
+  assert.equal(s.size, 250);
 });
 
 test("a count left over from the old size, or a flicker, does not stop it", () => {
@@ -98,12 +105,12 @@ test("a player who isn't streaming is not waited for", () => {
   assert.equal(s.size, 72);
 });
 
-test("never seen: it stops at 600 px", () => {
+test("never seen: it stops at the default 300 px, which is known to work", () => {
   const s = sizer();
   s.start();
   run(s, 60, () => [neon(0)]);
   assert.equal(s.state, "unseen");
-  assert.equal(s.size, 600);
+  assert.equal(s.size, 300);
 });
 
 test("stop() ends a search: nothing more is asked", () => {
