@@ -32,6 +32,12 @@
     PATH_STEP: 12,        // px (× s) the gaze moves before the next piece is laid
     PATH_JUMP: 160,       // px (× s) a jump this big starts a new path instead of joining
     PATH_LEN: 520,        // px (× s) total path kept; the oldest piece crumbles first
+    // The brush tip: the path (and the rope's ends) is laid by a tip that glides
+    // after the gaze, not on the gaze itself, so a trembling, jumpy gaze still
+    // draws a smooth line.
+    TIP_DEAD: 26,         // px (× s) the gaze can tremble this far from the tip without moving it
+    TIP_FOLLOW: 7,        // how fast the tip catches up (per s; higher = closer to the gaze, less smooth)
+    TIP_SPEED: 900,       // px (× s) per s, the tip's top speed
     ROPE_LEN: 560,        // px (× s) the rope's length: it hangs in a curve between the two gazes (team)
     ROPE_MAX: 620,        // px (× s) gazes further apart than this: the rope lets go
     ROPE_LINKS: 18,       // pieces the rope is made of
@@ -187,8 +193,31 @@
   // The gaze lays a solid stone path as it moves. An eye that touches it turns to
   // stone (and stays on top), and it cuts the floor and walls away where it passes (the holes
   // stay). Looking still lays nothing; the oldest part crumbles.
-  function path(room, pointers) {
-    const s = room.s, step = W.PATH_STEP * s, jump = W.PATH_JUMP * s, t = W.PATH_WIDTH * s;
+  // Each gaze's brush tip: it stays put while the gaze trembles near it (dead
+  // zone), then glides toward it, eased and speed-capped; a jump farther than
+  // PATH_JUMP lifts it straight there (a new path starts).
+  function brushTips(room, pointers, dt) {
+    const s = room.s, tips = room.tips || (room.tips = new Map());
+    for (const id of tips.keys()) if (!pointers.some((p) => p.id === id)) tips.delete(id);
+    return pointers.map((p) => {
+      let tip = tips.get(p.id);
+      const d = tip ? Math.hypot(p.x - tip.x, p.y - tip.y) : Infinity;
+      if (d >= W.PATH_JUMP * s) tips.set(p.id, tip = { x: p.x, y: p.y, lifted: true });
+      else {
+        tip.lifted = false;
+        const over = d - W.TIP_DEAD * s;
+        if (over > 0) {
+          const move = Math.min(over * (1 - Math.exp(-W.TIP_FOLLOW * dt)), W.TIP_SPEED * s * dt);
+          tip.x += (p.x - tip.x) / d * move; tip.y += (p.y - tip.y) / d * move;
+        }
+      }
+      return { id: p.id, x: tip.x, y: tip.y, lifted: tip.lifted };
+    });
+  }
+
+  function path(room, gaze, dt) {
+    const s = room.s, step = W.PATH_STEP * s, t = W.PATH_WIDTH * s;
+    const pointers = brushTips(room, gaze, dt);
     room.trail = room.trail || [];
     room.pathLast = room.pathLast || new Map();
     rope(room, pointers);
@@ -201,7 +230,7 @@
       const last = room.pathLast.get(p.id);
       if (!last) { room.pathLast.set(p.id, { x: p.x, y: p.y }); continue; }
       const dx = p.x - last.x, dy = p.y - last.y, d = Math.hypot(dx, dy);
-      if (d >= jump) { last.x = p.x; last.y = p.y; continue; }
+      if (p.lifted) { last.x = p.x; last.y = p.y; continue; }
       if (d < step) continue;
       // Solid, so eyes land on it (and turn to stone there) and stones rest on top.
       const body = Bodies.rectangle((p.x + last.x) / 2, (p.y + last.y) / 2, d + t, t, { isStatic: true, friction: 0.6, angle: Math.atan2(dy, dx) });
@@ -300,6 +329,10 @@
       ctx.beginPath(); ctx.moveTo(g.x1, g.y1); ctx.lineTo(g.x2, g.y2); ctx.stroke();
       ctx.restore();
     }
+    // The brush tips: a small dot where the stone is being laid.
+    if (room.tips && !room.rope) for (const tip of room.tips.values()) {
+      ctx.beginPath(); ctx.arc(tip.x, tip.y, 3 * room.s, 0, Math.PI * 2); ctx.fill();
+    }
     if (!segs.length) return;
     const stroke = (style, w) => {
       ctx.strokeStyle = style; ctx.lineWidth = w;
@@ -326,7 +359,7 @@
 
   function update(room, pointers, dt) {
     if (room.def.petrify) petrify(room, pointers, dt);
-    if (room.def.path) path(room, pointers);
+    if (room.def.path) path(room, pointers, dt);
   }
 
   // Feedback: magnet reach, petrify ring, gravity compass.
