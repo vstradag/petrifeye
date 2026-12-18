@@ -155,6 +155,8 @@ const Show = (window.PetrifEyeShow = Object.assign(
     // How the piece looks, and nothing else: "classic" (lit eyeballs, fur,
     // stone photos) or "line" (white line drawing on black, drawn by
     // games/medusa-line.js). The game underneath is the same either way.
+    // "mit" is another game (Bernat's Gazeboard, games/medusa-mit.js): this
+    // sketch then stands still.
     look: "classic",
   },
   window.PetrifEyeShow || {}
@@ -260,7 +262,7 @@ function setup() {
   attention = new AttentionArbiter({ captureRadius: GAZE_ASSIST_RADIUS });
   initTuningPanel();
 
-  if (window.ControlsHint) {
+  if (window.ControlsHint && Show.look !== "mit") {
     ControlsHint.show([
       { keys: "look / mouse", does: "stare to petrify" },
       { keys: "s", does: "tuning panel" },
@@ -295,6 +297,9 @@ function windowResized() {
 }
 
 function draw() {
+  // The MIT look is Bernat's Gazeboard on its own canvas (games/medusa-mit.js):
+  // this sketch stands still under it.
+  if (Show.look === "mit") { noLoop(); return; }
   applyLook();
   if (lineLook()) background(0);
   else background(8, 10, 16);
@@ -547,6 +552,7 @@ function drawPointerMarkers(pointers) {
 }
 
 function keyPressed() {
+  if (Show.look === "mit") return;   // his keys (games/mit/main.js), not ours
   if (key === "r" || key === "R") blobs.forEach((b) => b.unpetrify());
   // The fur belongs to the classic look; the line look has none.
   if ((key === "f" || key === "F") && !lineLook()) setFurEnabled(!furEnabled);

@@ -146,6 +146,7 @@
                      justify-content:center; font-family:var(--gaze-mono);
                      font-size:13px; color:#ffd9d9; }
   .ma-row { display:flex; gap:6px; margin-bottom:12px; padding-bottom:10px; border-bottom:1px solid #2a2c33; }
+  .mp-fit-row { display:flex; margin:4px 0 10px; }
   .ma-mini { flex:1; font-family:var(--gaze-mono); font-size:10px; letter-spacing:.06em; color:#d9d7d3;
              background:#14161c; border:1px solid #2f3139; padding:7px 4px; cursor:pointer; }
   .ma-mini:hover { border-color:var(--gaze-red); color:#fff; }
@@ -157,6 +158,44 @@
                             border-radius:50%; background:#111; }
   .psu-ico-line { width:22px; height:12px; flex:none; background:no-repeat center / contain
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 12'%3E%3Cpath d='M1 6Q11 -3 21 6Q11 15 1 6Z' fill='none' stroke='%23fff' stroke-width='1.2'/%3E%3Ccircle cx='11' cy='6' r='3' fill='none' stroke='%23fff' stroke-width='1.2'/%3E%3Ccircle cx='11' cy='6' r='.9' fill='%23fff'/%3E%3C/svg%3E"); }
+
+  /* MIT's icon: Gazeboard's board, a frame with a stone falling in. */
+  .psu-ico-mit { width:16px; height:14px; flex:none; box-sizing:border-box; position:relative;
+                 border:1.2px solid #fff; border-top:none; }
+  .psu-ico-mit::after { content:""; position:absolute; left:4px; top:2px; width:5px; height:5px;
+                        border-radius:50%; background:#fff; }
+
+  /* The MIT look (games/medusa-mit.js): Bernat's board on its own canvas,
+     under the tags (1101), the gear (1150) and the boot card (1200). MEDUSA's
+     p5 canvas and scoreboard step aside; his board draws its own progress. */
+  .mit-board { position:fixed; inset:0; width:100vw; height:100vh; display:block; cursor:none; z-index:1; }
+  .mit-hints { position:fixed; inset:0; width:100vw; height:100vh; z-index:2; pointer-events:none; }
+  /* MIT: the screen-ratio button sits right of the gear and fades with it
+     (games/medusa-mit-ratio.js); its panel opens above, centred like the
+     gear's, and a faint dashed outline shows the screen while it is open. */
+  .mit-ratio-btn {
+    position: fixed; bottom: 12px; left: calc(50% + 28px); z-index: 1150;
+    height: 38px; padding: 0 12px; border-radius: 19px;
+    background: rgba(10,12,18,.88); border: 1px solid #7a7c85;
+    color: #f0eee9; font-family: var(--gaze-mono); font-size: 11px; letter-spacing: .08em; cursor: pointer;
+    transition: opacity .45s ease, background .2s, border-color .2s;
+  }
+  .mit-ratio-btn:hover, .mit-ratio-btn.open { background: rgba(255,59,59,.22); border-color: var(--gaze-red); }
+  .mp-gear.idle ~ .mit-ratio-btn:not(.open) { opacity: 0; pointer-events: none; }
+  .mit-ratio-panel {
+    position: fixed; bottom: 56px; left: 50%; transform: translateX(-50%); z-index: 1150;
+    width: 260px; padding: 12px 14px; background: rgba(10,12,18,.94); border: 1px solid #2a2c33;
+    font-family: var(--gaze-mono); font-size: 11px; color: #c9c7c4;
+  }
+  .mit-ratio-panel[hidden], .mit-ratio-outline[hidden] { display: none; }
+  .mit-ratio-panel label { display: block; margin-top: 8px; }
+  .mit-ratio-row { display: flex; justify-content: space-between; color: #9a9895; }
+  .mit-ratio-value { color: #f0eee9; }
+  .mit-ratio-panel input[type=range] { width: 100%; }
+  .mit-ratio-presets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .mit-ratio-presets .on { border-color: var(--gaze-red); color: #fff; }
+  .mit-ratio-outline { position: fixed; z-index: 3; pointer-events: none; border: 1px dashed rgba(255,255,255,.35); box-sizing: border-box; }
+  .look-mit canvas.p5Canvas, .look-mit .mp-panel { display:none !important; }
 
   /* The line look (games/medusa-line.js): the scoreboard drawn in line too,
      each player's mark the shape of their gaze mark on screen (P1 a circle,
@@ -240,8 +279,11 @@
   </label>
   <label title="Smaller frees screen space but shortens detection range — the tag must still span ~25-30px in the scene camera. On a big screen it can go much smaller than on a laptop.">
     <div class="tuning-row"><span>marker size</span><span id="tv-marker">300px</span></div>
-    <input type="range" id="slider-marker" min="80" max="600" value="300" step="10" />
+    <input type="range" id="slider-marker" min="60" max="600" value="300" step="10" />
   </label>
+  <div class="mp-fit-row" title="Start the tags at 60px and grow them until one pair of glasses sees all four, then one step more as a margin, never past the size they had at load. Runs by itself at start; again here for glasses put on late.">
+    <button class="ma-mini" id="maFitTags" type="button">fit tags: smallest that works</button>
+  </div>
   <label>
     <div class="tuning-row"><span>feel like</span><span id="tv-profile">auto</span></div>
     <select id="select-profile">
@@ -266,8 +308,10 @@
 <script src="../shared/gaze/gaze-aggregator.js"></script>
 <script src="../shared/controls-hint.js"></script>
 <script src="../shared/gaze/target-calibration.js"></script>
+<script src="../shared/gaze/tag-sizer.js"></script>
 <script src="../shared/gaze/session-setup.js"></script>
 <script src="../shared/gaze/data-collection.js"></script>
+<script src="medusa-mit.js"></script>
 
 <script>
 // Presentation. Read by sketch.js when it loads (below), so it must be set
@@ -333,6 +377,7 @@ window.PetrifEyeRules = {
 
 const MODE_QUESTION = {
   key: "mode",
+  when: (a) => a.look !== "mit",
   eyebrow: "game",
   question: "How do the eyes turn to stone?",
   options: [
@@ -343,10 +388,9 @@ const MODE_QUESTION = {
     { value: "hold", name: "<span>Cooperative<br>hold &amp; strike</span>", icon: "hold",
       desc: "P2's gaze holds the eyes near it still. P1 stares at a held eye to turn it to stone. One shared score." },
   ],
-  note: "Both <b>cooperative</b> modes need both players and keep one shared score. " +
-        "<b>Look together</b>: both stare at one eye for the dwell time (settings, <b>s</b>); one alone only marks it. " +
-        "<b>Hold &amp; strike</b>, after the medusa room of Bernat's Gazeboard: only an eye P2 is holding can be " +
-        "petrified, and only by P1. The hold radius is in settings.",
+  note: "Both <b>cooperative</b> modes need two players. " +
+        "<b>Look together</b>: one player alone only marks an eye. " +
+        "<b>Hold &amp; strike</b>: only P1 can petrify, and only an eye P2 is holding.",
 };
 
 // ----------------------------------------------------------- appearance
@@ -358,17 +402,32 @@ const LOOK_QUESTION = {
   question: "How should MEDUSA look?",
   options: [
     { value: "classic", name: "Classic", icon: "classic",
-      desc: "Lit eyeballs drifting over the fur; a petrified eye becomes a photo of stone. MEDUSA as it has always looked." },
+      desc: "Lit eyeballs drifting over the fur; a petrified eye becomes a photo of stone." },
     { value: "line", name: "Line", icon: "line",
       desc: "White line drawing on black: almond eyes that blink and watch you, an iris that fills white as you stare, and rough outlined stones." },
+    { value: "mit", name: "MIT", icon: "mit",
+      desc: "Three rooms of falling stones. Play alone, or with a second player who joins by looking for a second." },
   ],
-  note: "Only the <b>look</b> changes. Both play the same game: the same eyes, movement, dwell, " +
-        "gaze assist, cooperative marks, scores and recordings. In <b>line</b>, P1's gaze is a circle and P2's a square.",
+  note: "<b>Classic</b> and <b>line</b> play the same game; only the look differs. " +
+        "In <b>line</b>, P1's gaze is a circle and P2's a square. " +
+        "In <b>MIT</b>, players join and leave by looking, and two players get a move together in each room. " +
+        "Stare at the dice above the board to change room.",
 };
 
 function setLook(look) {
-  window.PetrifEyeShow.look = look === "line" ? "line" : "classic";
+  window.PetrifEyeShow.look = { line: "line", mit: "mit" }[look] || "classic";
+  document.getElementById("mpBootSub").textContent = bootSubtitle();
+  if (isMit()) MedusaMIT.load();
 }
+
+function bootSubtitle() {
+  if (isMit()) return "MIT · three rooms, alone or together";
+  return "with second screen analysis" +
+    { compete: "", coop: " · cooperative, look together", hold: " · cooperative, hold & strike" }[gameMode];
+}
+
+// MIT runs Bernat's own engine (games/medusa-mit.js): his keys, not ours.
+function isMit() { return window.PetrifEyeShow.look === "mit"; }
 
 function setMode(mode) {
   gameMode = mode === "coop" || mode === "hold" ? mode : "compete";
@@ -376,8 +435,7 @@ function setMode(mode) {
   window.PetrifEyeRules.lookersNeeded = gameMode === "coop" ? 2 : 1;
   window.PetrifEyeRules.holdStrike = gameMode === "hold";
   document.body.classList.toggle("mode-hold", gameMode === "hold");
-  document.getElementById("mpBootSub").textContent = "with second screen analysis" +
-    { compete: "", coop: " · cooperative, look together", hold: " · cooperative, hold & strike" }[gameMode];
+  document.getElementById("mpBootSub").textContent = bootSubtitle();
   if (started) renderPanel(lastList);
   else renderBootState(lastList);
   if (window.MedusaAnalysis) MedusaAnalysis.broadcastSnapshot();
@@ -501,7 +559,7 @@ function renderBootState(list) {
       // count yet, say what the bridge itself says ("waiting for scene
       // frames") instead of a generic line that hid a stuck camera stream.
       txt = m != null
-        ? `${m}/4 markers — ${m >= 3 ? "nearly there, hold still" : "normal before start: the tags appear once the game starts"}`
+        ? `${m}/4 markers — ${m >= 3 ? "nearly there, hold still" : "normal before start: once the game starts the tags appear small and grow until one pair of glasses sees all four"}`
         : (p.detail || "connected");
     } else {
       cls = p.state === "offline" ? "err" : "warn";
@@ -596,6 +654,8 @@ function wakeGear() {
     // mouse happens to be resting while you read a slider.
     const panel = document.getElementById("tuning-panel");
     if (panel && !panel.classList.contains("tuning-panel-hidden")) return wakeGear();
+    const ratio = document.querySelector(".mit-ratio-panel");
+    if (ratio && !ratio.hidden) return wakeGear();
     g.classList.add("idle");
   }, GEAR_IDLE_MS);
 }
@@ -615,12 +675,47 @@ document.getElementById("toggle-markers").onchange = (e) => setMarkers(e.target.
 const markerSlider = document.getElementById("slider-marker");
 const markerReadout = document.getElementById("tv-marker");
 
+const FIT_NOTE = { growing: " · growing", fitted: " · fitted", unseen: " · not seen" };
+
 function showMarkerSize(px) {
-  markerReadout.textContent = `${px}px`;
+  markerReadout.textContent = `${px}px${FIT_NOTE[tagSizer.state] || ""}`;
   if (Number(markerSlider.value) !== px) markerSlider.value = px;
 }
 
+// The tags just above the smallest size that works (shared/gaze/tag-sizer.js):
+// from 60px they grow until one pair of glasses streaming sees all four,
+// then one step more as a margin, never past the size they had at load
+// (the bridge's, known to work). Run when play starts with the tags, since
+// the start card covers them before, and again from the gear for glasses
+// put on late.
+let tagSizer = new TagSizer();
+let tagSizerTimer = null;
+let tagCeiling = 0;   // the size at the first fit: the bridge's, before any search
+
+function fitTags() {
+  if (!window.Markers || !Markers.tagsDrawn) return;
+  tagCeiling = tagCeiling || Markers.size;
+  tagSizer = new TagSizer({ max: tagCeiling });
+  clearInterval(tagSizerTimer);
+  GazeAggregator.setMarkerSize(tagSizer.start());
+  showMarkerSize(Markers.size);
+  let last = performance.now();
+  tagSizerTimer = setInterval(() => {
+    const now = performance.now(), dt = (now - last) / 1000;
+    last = now;
+    const size = tagSizer.update(dt, GazeAggregator.players());
+    if (size) GazeAggregator.setMarkerSize(size);
+    showMarkerSize(Markers.size);
+    if (tagSizer.state !== "growing") clearInterval(tagSizerTimer);
+  }, 100);
+}
+
+document.getElementById("maFitTags").onclick = fitTags;
+
 markerSlider.oninput = (e) => {
+  // A size set by hand ends a search.
+  clearInterval(tagSizerTimer);
+  tagSizer.stop();
   const applied = GazeAggregator.setMarkerSize(Number(e.target.value));
   if (applied) showMarkerSize(applied);
 };
@@ -649,6 +744,7 @@ document.getElementById("select-profile").onchange = (e) => {
 };
 
 window.addEventListener("keydown", (e) => {
+  if (isMit()) return;
   if (e.key === "g" || e.key === "G") setTargetVisible(!window.PetrifEyeShow.pointerMarker);
   if (e.key === "a" || e.key === "A") setAssist(!GazeAssist.isEnabled());
   if (e.key === "m" || e.key === "M") setMarkers(!(window.Markers && Markers.shown));
@@ -719,6 +815,8 @@ function start(sim) {
     });
     // No cameras involved — the tags are just clutter over the piece.
     if (window.Markers) Markers.hide();
+  } else {
+    fitTags();
   }
   // Markers are already showing from load in the live path; the scene
   // cameras must keep seeing them for the whole session, so nothing to do.
@@ -727,7 +825,15 @@ function start(sim) {
   // where the bindings are not discoverable. With glasses on there is
   // nothing to learn — you look at a blob — so it would be pure clutter over
   // the work. It is still reachable with h.
-  if (sim && window.ControlsHint) {
+  if (sim && window.ControlsHint && isMit()) {
+    ControlsHint.show(
+      [{ keys: "mouse", does: "P1" }, { keys: "WASD / arrows", does: "P2 joins and moves" },
+       { keys: "p", does: "P2 leaves" }, { keys: "1–3", does: "room" },
+       { keys: "r", does: "restart room" }, { keys: "n", does: "finish room" },
+       { keys: "i", does: "gaze debug" }, { keys: "m", does: "sound" }, { keys: "space", does: "pause" }],
+      "medusa · MIT", { footer: false }
+    );
+  } else if (sim && window.ControlsHint) {
     ControlsHint.show(
       [{ keys: "mouse", does: "P1" }, { keys: "arrows", does: "P2" },
        { keys: "g", does: "gaze target on/off" },
@@ -762,6 +868,7 @@ document.getElementById("mpSim").onclick = () => start(true);
 
 renderBootCmd();
 GazeAggregator.init({ players: PLAYERS });
+MedusaMIT.connect();
 
 // The start-up questions (classic or line look; competitive or one of the two
 // cooperative modes; AprilTags or the purple frame; collect data or not), as
@@ -774,7 +881,8 @@ DataCollection.init({
   playerOf: (pid) => byPointer[pid] || null,
   extra: () => ({
     appearance: window.PetrifEyeShow.look || "classic",
-    mode: { compete: "competitive", coop: "cooperative", hold: "cooperative-hold-and-strike" }[gameMode],
+    mode: isMit() ? "mit-rooms"
+      : { compete: "competitive", coop: "cooperative", hold: "cooperative-hold-and-strike" }[gameMode],
     scores: { ...scores },
     ...(coop ? { together: teamScore } : {}),
   }),
@@ -785,6 +893,9 @@ DataCollection.init({
 SessionSetup.ask({ app: "medusa", questions: [LOOK_QUESTION, MODE_QUESTION] }).then((c) => {
   setLook(c.look);
   setMode(c.mode);
+  // ?sim skips straight into mouse+arrows, matching ?mouse elsewhere. After
+  // the answers (at once under ?sim), so it starts the look that was chosen.
+  if (new URLSearchParams(location.search).has("sim")) start(true);
 });
 
 // Draw the tags DURING the boot card, not after starting. Each player's
@@ -792,9 +903,6 @@ SessionSetup.ask({ app: "medusa", questions: [LOOK_QUESTION, MODE_QUESTION] }).t
 // card doubles as the framing step: look at the screen, watch your own
 // marker count climb to 4/4, then start.
 if (window.Markers) Markers.show();
-
-// ?sim skips straight into mouse+arrows, matching ?mouse elsewhere.
-if (new URLSearchParams(location.search).has("sim")) start(true);
 </script>
 
 <script src="medusa-line.js"></script>

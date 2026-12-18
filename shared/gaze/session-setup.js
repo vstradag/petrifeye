@@ -14,9 +14,10 @@
 //
 // `questions` are an experience's own, asked BEFORE the two above because
 // they decide what the experience is (MEDUSA: competitive or cooperative):
-//   [{ key, eyebrow, question, options: [{ value, name, icon, desc }], note }]
+//   [{ key, eyebrow, question, options: [{ value, name, icon, desc }], note, when }]
 // Each answer comes back under its key, is remembered like the others, and
-// can be given in the URL as ?<key>=<value>.
+// can be given in the URL as ?<key>=<value>. `when(answersSoFar)`, if given,
+// decides whether the question is asked at all (MEDUSA: no game mode for MIT).
 //
 // The surface choice is applied the moment it is made, to the page AND every
 // bridge (GazeAggregator.setSurfaceSource), so the frame or the tags are
@@ -209,6 +210,7 @@
 
     const answers = {};
     for (const q of opts.questions || []) {
+      if (q.when && !q.when(answers)) continue;
       const fromUrl = q.options.find((o) => String(o.value) === params.get(q.key));
       const before = q.options.find((o) => o.value === prev[q.key]);
       if (fromUrl) answers[q.key] = fromUrl.value;
